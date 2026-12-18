@@ -94,6 +94,24 @@ import kotlin.math.roundToInt
 
 private val LIVE_PERMISSIONS = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 
+/**
+ * What to tell the student after the live-run permission prompt. Null when everything was granted.
+ * A denial is never a dead end: Demo Replay Mode needs neither the camera nor the microphone.
+ */
+internal fun permissionOutcomeNote(granted: Map<String, Boolean>): String? {
+    val camera = granted[Manifest.permission.CAMERA] != false
+    val mic = granted[Manifest.permission.RECORD_AUDIO] != false
+    return when {
+        camera && mic -> null
+        !camera && !mic -> "Camera and microphone are off for this app, so a live run can't start. " +
+            "Turn on Demo Replay Mode to try a recorded run, or allow both in Settings."
+        !camera -> "The camera is off for this app, so a live run can't start. " +
+            "Turn on Demo Replay Mode to try a recorded run, or allow the camera in Settings."
+        else -> "The microphone is off for this app, so bounce sounds can't be timed. " +
+            "Turn on Demo Replay Mode to try a recorded run, or allow the microphone in Settings."
+    }
+}
+
 /** Live phases in which the camera feed is shown (and bound). */
 private val CAMERA_PHASES = setOf(
     SessionPhase.CALIBRATING, SessionPhase.PREDICTING, SessionPhase.CAPTURING, SessionPhase.RELEASING_VISION,
@@ -251,10 +269,11 @@ internal fun PhaseHeader(phase: SessionPhase) {
 @Composable
 internal fun HomeScreen(state: SessionUiState, c: SessionController) {
     val context = LocalContext.current
+    var permissionNote by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        permissionNote = permissionOutcomeNote(granted)
         if (granted.values.all { it }) c.begin()
     }
-    var permissionNote by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
