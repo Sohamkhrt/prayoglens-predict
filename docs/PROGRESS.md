@@ -140,5 +140,78 @@ Handoff log. Every Part appends what changed, how it was verified, and what the 
 - `:app` must request `RECORD_AUDIO` before collecting `LiveAudioCaptureEngine.impacts()`. Audio capture holds no vision memory, so it may keep running through CAPTURING.
 - Bounces closer than 90 ms apart are rejected by design (refractory window). The solver already needs ≥ 3 impacts.
 
-### Next: Part 3 (`:app` CameraX, prediction canvas, AR overlay, SessionViewModel, Demo Replay Mode)
+## Part 3 — `:app` Phase A capture & AR UI (DONE, 2026-12-18)
+
+### Build changes
+- `gradle/libs.versions.toml` adds CameraX 1.4.2 (the newest line that compiles against SDK 35), `lifecycle-runtime-compose` and `kotlinx-coroutines-test`.
+- `app/build.gradle.kts` bundles `fixtures/` as assets for Demo Replay; `ignoreAssetsPattern` keeps out `*.py`.
+- `AndroidManifest.xml` adds the CAMERA permission and marks camera, microphone and gyroscope as optional `uses-feature`. The activity is locked to portrait (`portrait`).
+
+### Files (all under `android/app/src/main/java/com/prayoglens/predict/`)
+- `sensors/HorizonMath.kt` — pure attitude math.
+  - Roll and pitch come from the up vector.
+  - `levelingMatrix`: a 3×3 homography that maps screen pixels to gravity-leveled pixels; Part 4 applies it to tracked points.
+  - `overlayRotationDeg` is its inverse, used to draw the overlay.
+  - Tilt warning when roll or pitch exceeds 12°.
+  - `ComplementaryGravityFilter` (gyroscope + accelerometer) is the fallback when there is no rotation-vector sensor.
+- `sensors/ImuHorizonStabilizer.kt` — sensor sources in order: `TYPE_ROTATION_VECTOR`, then accelerometer + gyroscope fusion, then accelerometer alone with a low-pass filter. Exposes a `StateFlow<Horizon>`.
+- `sketch/SketchMath.kt` — `PlotFrame` (maps between normalized and screen space for both curve conventions).
+  - Catmull-Rom smoothing; strokes cleaned to monotone x, 200 samples, clamped.
+  - Prediction from peak taps.
+  - `fromKeepFraction`: the accessible slider prediction.
+  - Curves synthesized from peaks; floor-touch detection.
+- `capture/` — `CaptureSource` interface and `VisionGate`.
+  - `DemoReplayCaptureSource` replays a fixture in real time and pushes the WAV through the real `AcousticBounceDetector`.
+  - `LiveAudioBounceCaptureSource`: microphone-only bounce timing. Stops on Stop, after 12 s, or 1.2 s after the last of at least 3 impacts.
+  - `CaptureSourceFactoryImpl`.
+- `session/SessionController.kt` — the strict state machine.
+  - Every move goes through `SessionPhase.canTransitionTo` and is logged.
+  - RELEASING_VISION waits for `VisionGate.releaseVision()` before reasoning starts.
+  - Errors return to IDLE with a shame-free notice.
+- `session/PhysicsPipeline.kt` — recording → solver → `MisconceptionDiagnoser` → `SocraticPromptPayload`.
+- `session/SessionViewModel.kt` — wires the controller; plays "Hear the Difference" through `CurveSonifier` and `CurveSonifierPlayer`.
+- `camera/CameraSession.kt` — binds the CameraX preview. `releaseVision()` freezes the last frame as the coaching backdrop, then calls `unbindAll()`.
+- `ui/` covers:
+  - `LabTheme` (dark, high contrast);
+  - `PredictCanvasOverlay` (draw mode, or tap peak markers);
+  - `ThreeCurveArOverlay`, drawing three curves at once: dashed amber = prediction, solid cyan with pulsing impact ripples = measured, dotted violet = ideal;
+  - `CurveLegend`, `CaptureReplayView`, `CameraBackdrop` and `SessionScreens`.
+  - Screens: home with the Demo Replay toggle, set-up with the bubble-level tilt indicator, predict (canvas, slider, mass probe), observe (replay or live, with monospace telemetry), explain (overlay, Hear the Difference, grounded payload).
+
+### Accessibility
+- Every control is a Material button, chip, switch or slider, or a `selectable`/`toggleable` row with a role. Primary buttons are 56 dp.
+- Canvases carry a `contentDescription` that describes their state. Telemetry and tilt use polite live regions.
+- The slider lets screen-reader users predict without drawing.
+- The curves differ by stroke pattern as well as color.
+
+### Test metrics — `./gradlew :app:testDebugUnitTest`: 39 tests, 0 failures
+| Class | Tests |
+| --- | --- |
+| HorizonMathTest | 13: roll sweep, pitch, 12° limit, leveling matrix, overlay inverse, filter convergence, gyro tracking, drift correction |
+| SketchMathTest | 8: PlotFrame round trip, Catmull-Rom interpolation, stroke cleaning, taps, keep-fraction peaks, pendulum curve |
+| CaptureSourceTest | 6: demo replay on virtual time (5 of 5 impacts within 2 ms, nothing revealed ahead of the clock), skip, live settle/stop/timeout, microphone error |
+| SessionControllerTest | 12. See the details below the table. |
+
+SessionControllerTest details:
+- Full demo run in exact phase order, with vision released once, inside RELEASING_VISION.
+- Bounce numbers: e 0.78, g ≈ 9.81.
+- Diagnoses: ENERGY_CONSERVATION_ASSUMED for a too-slow decay; LARGE_ANGLE_SHM_BREAKDOWN for the pendulum.
+- Illegal transitions throw.
+- Inputs are locked per phase; abort, retest, and live audio-only bounce (g = null) are covered.
+- Microphone denied and empty capture both return home with a shame-free notice.
+
+### Gate — `./gradlew :core-physics:test testDebugUnitTest lintDebug assembleDebug`
+- BUILD SUCCESSFUL. Tests: 58 physics, 35 audio, 39 app.
+- Lint: 0 errors.
+- New app warnings: `LockedOrientationActivity` and `DiscouragedApi`, both from the deliberate portrait lock that `HorizonMath` needs.
+- `app-debug.apk` is 12.4 MB. It contains the 5 fixture assets and no `.py` files.
+
+### Not verified / decisions for later Parts
+- Not run on a device: there is no device or emulator image on this machine. Drawing, camera binding, the frozen frame and stereo playback still need checking on hardware.
+- Live pendulum reports "unavailable — use Demo Replay" until the `:core-vision` tracker (Part 4) provides a track. Part 4 should add a live `CaptureSource` and apply `HorizonMath.levelingMatrix` to tracked points.
+- Live bounce is audio-only, so g stays null. Part 4's track will give g through the existing `BounceInput.trajectory` field.
+- REASONING_SLM currently runs the deterministic pipeline. Part 5 adds the SLM call in that phase, after the camera is released.
+- Fonts: the system sans-serif and monospace families stand in for Atkinson Hyperlegible, because bundling that font means downloading its files.
+
+### Next: Part 4 (`:core-vision` LiteRT delegate cascade, Kalman tracker, in-plane auto-calibration)
 
