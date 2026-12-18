@@ -118,6 +118,8 @@ fun SessionApp(vm: SessionViewModel) {
     val horizon by stabilizer.horizon.collectAsStateWithLifecycle()
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.listenForAnswer() }
     val visionStatus by vm.vision.status.collectAsStateWithLifecycle()
+    val hudVisible by vm.monitor.hudVisible.collectAsStateWithLifecycle()
+    val hudMetrics by vm.monitor.metrics.collectAsStateWithLifecycle()
     LaunchedEffect(horizon.rollDeg) { vm.updateRoll(horizon.rollDeg) }
 
     // Horizon at the moment vision was released: keeps the frozen-frame overlay gravity-aligned.
@@ -203,6 +205,13 @@ fun SessionApp(vm: SessionViewModel) {
                     }
                 }
             }
+            // Below the phase header so "Step n of 4" stays readable; touches pass through the panel.
+            HackTrackerHud(
+                metrics = hudMetrics,
+                visible = hudVisible,
+                onToggle = { vm.monitor.setHudVisible(!hudVisible) },
+                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 56.dp, end = 8.dp),
+            )
         }
     }
 }

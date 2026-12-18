@@ -17,6 +17,9 @@ import com.prayoglens.predict.capture.DemoFixtures
 import com.prayoglens.predict.handoff.AndroidThermalGate
 import com.prayoglens.predict.handoff.LogcatCoachTelemetry
 import com.prayoglens.predict.handoff.PhaseHandoffCoordinator
+import com.prayoglens.predict.metrics.AndroidDeviceProbe
+import com.prayoglens.predict.metrics.HackMetricsMonitor
+import com.prayoglens.predict.stress.StressRunner
 import com.prayoglens.predict.report.LabReportData
 import com.prayoglens.predict.report.LabReportPdfExporter
 import com.prayoglens.predict.voice.OfflineVoiceController
@@ -84,11 +87,33 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     val controller = SessionController(
         scope = viewModelScope,
-        sources = CaptureSourceFactoryImpl(fixtures, vision) { liveAudio.impacts() },
+        sources = CaptureSourceFactoryImpl(fixtures, vision, onSyncOffset = { monitorRef?.reportAcousticSync(it) }) { liveAudio.impacts() },
         visionGate = handoff,
         computeDispatcher = Dispatchers.Default,
         coachGateway = handoff,
+        onPhaseChanged = { monitorRef?.onPhase(it) },
     )
+
+    // ---- profiling HUD + PrayogMetrics logcat
+
+    private var monitorRef: HackMetricsMonitor? = null
+
+    /** One `PrayogMetrics` line per phase transition (always); live HUD refresh only while shown. */
+    val monitor = HackMetricsMonitor(
+        scope = viewModelScope,
+        session = controller.state,
+        vision = vision.status,
+        probe = AndroidDeviceProbe(app),
+        log = { Log.i("PrayogMetrics", it) },
+        clockMs = android.os.SystemClock::elapsedRealtime,
+    ).also { monitorRef = it }
+
+    private val stress = StressRunner(controller, viewModelScope, log = { Log.i("PrayogStress", it) })
+
+    /** Debug builds only (`MainActivity` checks): N back-to-back Demo Replay cycles. */
+    fun startStress(type: ExperimentType, cycles: Int) {
+        stress.start(type, cycles)
+    }
 
     // ---- voice
 
