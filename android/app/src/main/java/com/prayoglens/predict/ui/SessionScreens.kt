@@ -149,7 +149,7 @@ fun SessionApp(vm: SessionViewModel) {
 }
 
 @Composable
-private fun PhaseHeader(phase: SessionPhase) {
+internal fun PhaseHeader(phase: SessionPhase) {
     val (step, label) = when (phase) {
         SessionPhase.IDLE -> null to "PrayogLens Predict"
         SessionPhase.CALIBRATING -> 1 to "Set up"
@@ -181,7 +181,7 @@ private fun PhaseHeader(phase: SessionPhase) {
 // ------------------------------------------------------------------ IDLE
 
 @Composable
-private fun HomeScreen(state: SessionUiState, c: SessionController) {
+internal fun HomeScreen(state: SessionUiState, c: SessionController) {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.all { it }) c.begin()
@@ -288,7 +288,7 @@ private fun ExperimentCard(title: String, detail: String, selected: Boolean, onS
 // ------------------------------------------------------------------ CALIBRATING
 
 @Composable
-private fun CalibrateScreen(
+internal fun CalibrateScreen(
     state: SessionUiState,
     horizon: Horizon,
     mode: ImuHorizonStabilizer.Mode,
@@ -376,7 +376,7 @@ private fun TiltIndicator(horizon: Horizon, available: Boolean) {
 // ------------------------------------------------------------------ PREDICTING
 
 @Composable
-private fun PredictScreen(state: SessionUiState, c: SessionController) {
+internal fun PredictScreen(state: SessionUiState, c: SessionController) {
     val type = state.experimentType
     var mode by remember { mutableStateOf(PredictMode.DRAW_CURVE) }
     var keep by remember { mutableFloatStateOf(0.6f) }
@@ -486,7 +486,7 @@ private fun MassProbe(answer: MassProbeAnswer?, bounce: Boolean, onAnswer: (Mass
 // ------------------------------------------------------------------ CAPTURING
 
 @Composable
-private fun CaptureScreen(state: SessionUiState, c: SessionController) {
+internal fun CaptureScreen(state: SessionUiState, c: SessionController) {
     val snap = state.capture
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -561,7 +561,7 @@ private fun WorkingScreen(message: String) {
 // ------------------------------------------------------------------ COACHING
 
 @Composable
-private fun CoachingScreen(
+internal fun CoachingScreen(
     state: SessionUiState,
     frozen: androidx.compose.ui.graphics.ImageBitmap?,
     rotationDeg: Float,
@@ -623,7 +623,10 @@ private fun CoachingScreen(
             if (payload.facts.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().clipCard().padding(12.dp)) {
                     payload.facts.forEach { f ->
-                        Text("${f.key.padEnd(18)} ${f.display}", style = LabType.telemetry)
+                        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                            Text(factLabel(f.key), style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted, modifier = Modifier.weight(1f))
+                            Text(f.display, style = LabType.telemetry)
+                        }
                     }
                 }
             }
@@ -645,6 +648,20 @@ private fun CoachingScreen(
 }
 
 // ------------------------------------------------------------------ shared bits
+
+/** Student-facing names for grounded facts (the keys stay machine-readable for the guardrail). */
+internal fun factLabel(key: String): String = when (key) {
+    "gMeasured" -> "Gravity, g"
+    "restitutionE" -> "Bounciness, e"
+    "heightRetainedPct" -> "Height kept per bounce"
+    "energyLossPct" -> "Energy lost per bounce"
+    "dampingGamma" -> "Damping rate, γ (1/s)"
+    "releaseAngleDeg" -> "Release angle"
+    "periodMeasuredSec" -> "Measured swing time"
+    "periodIdealSec" -> "Textbook swing time"
+    "periodDeviationPct" -> "Longer than textbook by"
+    else -> key
+}
 
 @Composable
 private fun InfoCard(title: String, body: String) {
