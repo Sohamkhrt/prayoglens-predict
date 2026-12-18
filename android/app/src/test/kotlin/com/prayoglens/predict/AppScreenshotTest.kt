@@ -85,7 +85,7 @@ class AppScreenshotTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             LabTheme {
-                Surface(color = LabColors.Background, modifier = Modifier.fillMaxSize()) {
+                Surface(color = LabColors.mood(phase), modifier = Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         PhaseHeader(phase)
                         Box(Modifier.fillMaxWidth().weight(1f)) { content() }
