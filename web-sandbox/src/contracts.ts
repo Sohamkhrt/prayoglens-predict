@@ -48,6 +48,30 @@ export const MISCONCEPTION_CODES = [
 ] as const;
 export type MisconceptionCode = (typeof MISCONCEPTION_CODES)[number];
 
+export const MASS_PROBE_ANSWERS = ["HEAVIER_FASTER", "SAME", "HEAVIER_SLOWER"] as const;
+export type MassProbeAnswer = (typeof MASS_PROBE_ANSWERS)[number];
+
+/** One number the coach may say; the guardrail accepts only numbers matching a fact. */
+export interface GroundedFact {
+  key: string;
+  value: number;
+  unit: string;
+  display: string;
+}
+
+/** Grounded, shame-free coach input. Abstained results have no facts and no digits in the text. */
+export interface SocraticPromptPayload {
+  experimentType: ExperimentType;
+  misconceptionCode: MisconceptionCode;
+  confidenceScore: number;
+  headline: string;
+  observation: string;
+  socraticQuestions: string[];
+  nextStep: string;
+  facts: GroundedFact[];
+  toneRules: string[];
+}
+
 export interface PhysicsResult {
   experimentType: ExperimentType;
   gMeasured: number | null;

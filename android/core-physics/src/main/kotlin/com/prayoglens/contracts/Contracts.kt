@@ -69,9 +69,50 @@ enum class MisconceptionCode {
     @SerialName("LARGE_ANGLE_SHM_BREAKDOWN") LARGE_ANGLE_SHM_BREAKDOWN,
     @SerialName("UNDAMPED_IDEAL_EXPECTATION") UNDAMPED_IDEAL_EXPECTATION,
     @SerialName("ACCURATE_INTUITION") ACCURATE_INTUITION,
-    /** Solver abstained (confidenceScore < 0.5); no diagnosis is made. */
+    /**
+     * No diagnosis: either the solver abstained (confidenceScore < 0.5) or the student gave no
+     * prediction to compare against.
+     */
     @SerialName("INSUFFICIENT_DATA") INSUFFICIENT_DATA,
 }
+
+/** Answer to the one-tap concept probe "If the ball/bob were twice as heavy, it would fall/swing...". */
+@Serializable
+enum class MassProbeAnswer {
+    @SerialName("HEAVIER_FASTER") HEAVIER_FASTER,
+    @SerialName("SAME") SAME,
+    @SerialName("HEAVIER_SLOWER") HEAVIER_SLOWER,
+}
+
+/**
+ * One number the coach is allowed to say. [value] is the exact solver number; [display] is the
+ * rounded text form. The guardrail (Part 5) accepts only numbers that match a fact.
+ */
+@Serializable
+data class GroundedFact(
+    val key: String,
+    val value: Double,
+    val unit: String,
+    val display: String,
+)
+
+/**
+ * Structured, grounded input for the Socratic coach (SLM or deterministic template). All text is
+ * shame-free; every number in it appears in [facts]. When the solver abstained, [facts] is empty
+ * and the text contains no digits.
+ */
+@Serializable
+data class SocraticPromptPayload(
+    val experimentType: ExperimentType,
+    val misconceptionCode: MisconceptionCode,
+    val confidenceScore: Double,
+    val headline: String,
+    val observation: String,
+    val socraticQuestions: List<String>,
+    val nextStep: String,
+    val facts: List<GroundedFact>,
+    val toneRules: List<String>,
+)
 
 /**
  * The single source of numeric truth. The SLM may only paraphrase these numbers; the

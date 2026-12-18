@@ -41,9 +41,55 @@ Handoff log. Every Part appends what changed, how it was verified, and what the 
 - `INSUFFICIENT_DATA` was added to `MisconceptionCode` for clean abstention (`confidenceScore < 0.5`).
 - `PhysicsResult` gained `periodMeasuredSec` / `periodIdealSec` for the pendulum.
 
-### Next: Part 1 (`:core-physics` solvers + MisconceptionDiagnoser, 30+ tests)
-
 ### Part 0 exit gate (verified 2026-12-18)
 - `./gradlew tasks`: BUILD SUCCESSFUL, exit 0 (JDK 21 daemon).
 - `./gradlew :core-physics:test :app:assembleDebug testDebugUnitTest`: BUILD SUCCESSFUL. ContractsTest 3/3 passed; `app-debug.apk` built, so every catalog dependency resolves.
+
+## Part 1 — Deterministic physics solvers & misconception classifier ✅ (2026-12-18)
+
+### Files (all in `android/core-physics/src/`)
+- `main/.../physics/Numerics.kt` — Gaussian elimination, least squares, linear fit, R², RMSE, interpolation.
+- `main/.../physics/BouncePhysicsSolver.kt` — `BounceInput` → `PhysicsResult`.
+  - e from audio Δt (ln Δt_n vs n regression; latency cancels; echoes < 90 ms dropped).
+  - g from a joint shared-curvature parabola fit over all complete vision arcs.
+  - Apex heights h_n = gΔt²/8, energy loss (1 − e²)·100, measured + elastic ghost curves.
+  - Works audio-only (g = null, warning), vision-only (impacts from track minima, e from arc root spans) or fused.
+- `main/.../physics/PendulumPhysicsSolver.kt` — `PendulumInput` → `PhysicsResult`.
+  - Release from the 1 s static lock (back-dated by the from-rest lag); length inferred if not given.
+  - Half-period zero crossings, each corrected with the large-amplitude series; γ from the ln(peak) slope.
+  - g = L(ω_d² + γ²). Flags > 15° releases. `detectRelease()` exposed for the HUD.
+- `main/.../physics/MisconceptionDiagnoser.kt` — fills `sketchRmse` and `misconceptionCode` (decision order in KDoc).
+- `main/.../physics/SocraticPayloadBuilder.kt` — grounded, shame-free `SocraticPromptPayload`; numbers only from facts.
+- `main/.../contracts/Contracts.kt` — added `MassProbeAnswer`, `GroundedFact`, `SocraticPromptPayload` (mirrored in TS + docs).
+- `test/.../physics/` — `TestSupport` (fixture loader, RK4 pendulum synthesizer, sketch builders) and 4 test classes.
+
+### Test metrics — `./gradlew :core-physics:test`: 58 tests, 0 failures, 1.76 s
+| Class | Tests |
+| --- | --- |
+| ContractsTest | 3 |
+| BouncePhysicsSolverTest | 21 (incl. 50-seed ±2 ms jitter and 40-case random e/h0 property tests) |
+| PendulumPhysicsSolverTest | 15 (incl. 16 random RK4 rigs, 5–35°, L 0.4–1.0 m) |
+| MisconceptionDiagnoserTest | 14 |
+| SocraticPayloadTest | 5 (shame-free wording; every spoken number is a grounded fact) |
+
+### Measured accuracy on the golden fixtures
+| Quantity | Truth | Measured | Error |
+| --- | --- | --- | --- |
+| e, audio only | 0.78 | 0.7800 | < 0.001% |
+| e, vision only | 0.78 | 0.7800 | < 0.01% |
+| g, bounce (fused) | 9.81 | 9.832 | +0.22% (R² 0.99998) |
+| g, pendulum 28° | 9.81 | 9.809 | −0.01% (the naive 4π²L/T² would give 9.59, −2.2%) |
+| g, pendulum 10° | 9.81 | 9.811 | +0.01% |
+| γ, 28° / 10° | 0.040 | 0.0398 / 0.0394 | −0.4% / −1.6% |
+| release angle | 28° / 10° | 28.02° / 10.02° | 0.02° |
+
+### Decisions for later Parts
+- `INSUFFICIENT_DATA` also means "no prediction to compare" (confident measurement, no sketch).
+- LARGE_ANGLE_SHM_BREAKDOWN is measurement-driven (> 15° and T > 1.005·T_ideal) and outranks sketch-based codes,
+  because a sketch cannot encode period.
+- The Part 5 guardrail should validate SLM numbers against `SocraticPromptPayload.facts`, which includes derived
+  values (`heightRetainedPct`, `periodDeviationPct`) the template coach already says.
+- `:core-physics` is a JVM module, so `testDebugUnitTest` does not run it; `/verify` must include `:core-physics:test`.
+
+### Next: Part 2 (`:core-audio-dsp` impact detector + curve sonifier)
 
