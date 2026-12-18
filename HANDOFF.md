@@ -85,6 +85,11 @@ scripts/stress_test_adb.sh -n 15 -e both          # 15 Demo Replay cycles per ex
 
 ## Remaining Parts (blueprint summary)
 
+### Part 7 status (2026-12-18)
+Done: `web-sandbox/` with the TypeScript solver port, Kotlin golden parity (`GoldenExportTest`, `-PwriteGolden`),
+carpet fixture, Predict/Observe/Explain, What-If, Benchmarks tab, Lab Card, Vitest 82 + Playwright/axe 7. Details in
+`docs/PROGRESS.md`, Part 7. Open: a public deploy of `web-sandbox/dist` (needs the owner's hosting account).
+
 ### Part 7 — `web-sandbox/` (zero-login static web app)
 Vite + React + TypeScript, deployable to Cloudflare Pages / Vercel / GitHub Pages.
 1. Port `BouncePhysicsSolver`, `PendulumPhysicsSolver`, `MisconceptionDiagnoser` to `src/physics/` matching `docs/CONTRACTS.md`.

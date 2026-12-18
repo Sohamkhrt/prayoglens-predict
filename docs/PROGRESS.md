@@ -427,3 +427,59 @@ Linux font rendering changes their pixels without changing the UI.
 - Real heap/RSS/thermal values, HUD over a live camera preview, and SLM tokens/s with a sideloaded model.
 
 ### Next: Part 7 (web sandbox)
+
+## Part 7 — `web-sandbox/` zero-login static web app ✅ (2026-12-18)
+
+### What it does
+Vite + React + TypeScript static site that runs the Predict → Observe → Explain loop on the repo's real fixtures, fully
+offline. Predict: draw on a canvas or use the keep-fraction slider, plus the one-tap mass question. Observe: 60 FPS
+playback (bounce real time, pendulum 2×) of three balls/bobs (you, nature, ideal) and the chart with the measured curve,
+the prediction and the dashed ideal ghost; WebAudio `StereoPannerNode` sonification (left = prediction, right = nature).
+Explain: grounded payload with the "Your Intuition vs. Nature" tag and a shame-free label, grounded facts, measurement
+notes, exact residual JSON, full `PhysicsResult` JSON, and What-If pills (swap tile↔carpet or 28°↔10°, "no energy lost",
+"equal steps" / "half each swing"). `#/benchmarks` renders `docs/BENCHMARKS.md` at build time. "Download Lab Card"
+saves one self-contained HTML file (inline CSS + SVG, no scripts).
+
+### New dataset: ping-pong on carpet
+`fixtures/generate_fixtures.py` now also writes `bounce_pingpong_carpet.wav` and `bounce_pingpong_carpet_trajectory.json`
+(e = 0.55, 4 impacts, duller 0.9–2.6 kHz partials, no echo, its own seed). The existing four fixtures are byte-identical
+(same SHA-256). The Kotlin `AcousticBounceDetector` hears only the first carpet impact (0 false positives), so the
+solver falls back to the camera track: e = 0.5511, g = 9.801. This is the "soft-carpet acoustics" limitation, now
+measured, and the web app shows it as a measurement note.
+
+### Parity with Kotlin
+- `android/core-audio-dsp/src/test/kotlin/com/prayoglens/audio/GoldenExportTest.kt` (3 tests): runs the real detector on
+  both WAVs and the real solvers, diagnoser and payload builder on 4 datasets + 1 abstention, 8–10 prediction cases each,
+  and writes `web-sandbox/src/data/golden.json` and `acoustic_impacts.json` with `-PwriteGolden`. Without the flag it
+  fails if the committed files are stale (numbers to 1e-9, strings exact). `core-audio-dsp/build.gradle.kts` passes
+  `prayog.golden` / `prayog.golden.write`.
+- TypeScript port in `web-sandbox/src/physics/` keeps the Kotlin operation order, `Math.fround` where Kotlin uses
+  `Float`, Java's `toRadians`/`toDegrees` constants, and `formatFixed`, which reproduces Kotlin `String.format` rounding
+  (HALF_UP on the shortest decimal: 1.005 → "1.01", where JS `toFixed` gives "1.00").
+- Result: 52 parity tests pass; largest relative difference in any solver number 3.5e-16, curves and text identical.
+
+### Files
+- `web-sandbox/`: `package.json` (exact versions), `index.html`, `vite.config.ts` (relative base, build-only CSP plugin),
+  `tsconfig.json`, `playwright.config.ts`, `README.md`.
+- `src/physics/` (`numerics`, `bounce`, `pendulum`, `diagnoser`, `payload`, `format`, `index`), `src/sketch/sketchMath.ts`,
+  `src/data/` (`datasets.ts`, `golden.json`, `acoustic_impacts.json`), `src/lab/` (`analysis.ts`, `labCard.ts`),
+  `src/ui/` (`PredictPanel`, `ObservePanel`, `ExplainPanel`, `draw`, `sonifier`, `theme`), `src/benchmarks/`
+  (`markdown.ts`, `BenchmarksPage.tsx`), `src/App.tsx`, `src/main.tsx`, `src/styles.css`. `src/contracts.ts` unchanged.
+- Tests: `tests/parity.test.ts`, `format.test.ts`, `sketchMath.test.ts`, `labCard.test.ts`, `markdown.test.ts`;
+  `e2e/sandbox.spec.ts`.
+- Repo: `fixtures/generate_fixtures.py`, `fixtures/MANIFEST.json`, two new carpet fixtures (also shipped as app assets),
+  `docs/BENCHMARKS.md` (carpet acoustics, web sandbox block, test counts).
+
+### Test metrics
+- `npm run typecheck`: 0 errors. `npm run test`: 5 files, 82 tests passed. `npm run build`: 355 KB JS (109 KB gzip), 6 KB CSS.
+- `npx playwright test` (Chromium 1.63 + axe 4.14, tags wcag2a/aa/aaa, wcag21a/aa/aaa, best-practice): 7 passed.
+  0 console errors, 0 axe violations, no horizontal overflow at 320 px and 1440 px, all three steps above the fold at
+  1440 × 900, no request leaves the site, and the lab works with the network cut after the first load.
+- Lab Card: 12.2 KB (bounce), 11.2 KB (pendulum).
+- Gradle gate (`:core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug assembleDebug`):
+  BUILD SUCCESSFUL, 296 test cases, 0 failures (`:core-audio-dsp` 38, others unchanged). Lint 0 errors (same warnings
+  as Part 6). Debug APK 97.3 MB (carpet fixtures added as Demo Replay assets).
+
+### Not done here
+- No public deployment yet: `dist/` is ready for GitHub Pages / Cloudflare Pages / Vercel, but publishing needs the
+  owner's account.
