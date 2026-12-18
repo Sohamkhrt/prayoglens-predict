@@ -14,8 +14,11 @@ changing one means changing all three sources together and bumping `CONTRACT_SCH
 - **Units:** SI (m, s, m/s²) unless the field name says otherwise: `Px`, `Mm`, `Deg`, `Db`, `Pct`, `Ms`.
 - **Image coordinates:** origin top-left, +x right, **+y down**.
 - **Normalized curves** (`SketchPrediction`, `idealCurvePoints`, `measuredCurvePoints`): x = time
-  across the capture window in 0..1; y = height (bounce) or angle magnitude (pendulum) in 0..1,
-  where 1 = the release height/angle and 0 = floor/rest.
+  across the capture window in 0..1.
+  - Bounce: y = height in 0..1, where 1 = release height and 0 = floor. `predictedPeaks` are the
+    apex heights *after* each bounce (the release itself is not a peak).
+  - Pendulum: y = signed angle θ/θ0 in −1..1, where 1 = release side, 0 = hanging at rest.
+    `predictedPeaks` are swing amplitudes |θ|/θ0 for each half-swing after release.
 - **JSON:** `kotlinx.serialization` with `encodeDefaults = true`, `explicitNulls = true`,
   `ignoreUnknownKeys = true` (`ContractJson`). Nullable Kotlin fields are always present in JSON
   as `null`; TypeScript types them as `T | null`. Enums serialize as their exact name string.
@@ -51,8 +54,29 @@ const val CONTRACT_SCHEMA_VERSION: Int = 1
 @Serializable enum class MisconceptionCode {
     LINEAR_BOUNCE_DECAY, ENERGY_CONSERVATION_ASSUMED, MASS_FALL_FALLACY,
     LARGE_ANGLE_SHM_BREAKDOWN, UNDAMPED_IDEAL_EXPECTATION, ACCURATE_INTUITION,
-    INSUFFICIENT_DATA, // solver abstained (confidenceScore < 0.5)
+    INSUFFICIENT_DATA, // solver abstained (confidenceScore < 0.5) OR no prediction to compare
 }
+
+@Serializable enum class MassProbeAnswer { HEAVIER_FASTER, SAME, HEAVIER_SLOWER }
+
+@Serializable data class GroundedFact(
+    val key: String,       // e.g. "restitutionE", "heightRetainedPct", "periodDeviationPct"
+    val value: Double,     // exact solver value
+    val unit: String,
+    val display: String,   // rounded text the coach may say, e.g. "0.78", "39%", "1.76 s"
+)
+
+@Serializable data class SocraticPromptPayload(
+    val experimentType: ExperimentType,
+    val misconceptionCode: MisconceptionCode,
+    val confidenceScore: Double,
+    val headline: String,              // always "Your Intuition vs. Nature"
+    val observation: String,
+    val socraticQuestions: List<String>,
+    val nextStep: String,
+    val facts: List<GroundedFact>,     // the ONLY numbers the coach may speak; empty when abstained
+    val toneRules: List<String>,
+)
 
 @Serializable data class PhysicsResult(
     val experimentType: ExperimentType,
@@ -76,6 +100,12 @@ const val CONTRACT_SCHEMA_VERSION: Int = 1
     IDLE, CALIBRATING, PREDICTING, CAPTURING, RELEASING_VISION, REASONING_SLM, COACHING
 }
 ```
+
+`MassProbeAnswer`, `GroundedFact` and `SocraticPromptPayload` were added in Part 1. They are
+additive, so the schema stays v1.
+
+`GroundedFact`s are either `PhysicsResult` fields or fixed arithmetic transforms of them
+(`heightRetainedPct = e²·100`, `periodDeviationPct = (T_measured/T_ideal − 1)·100`).
 
 `PhysicsResult` is the **only** source of numbers. The SLM may paraphrase them; it never computes
 them. The `NumericHallucinationGuardrail` (Part 5) checks every number in SLM output against these
