@@ -50,6 +50,9 @@ fun LabTheme(content: @Composable () -> Unit) {
             onPrimary = Color(0xFF001F26),
             secondary = LabColors.Prediction,
             onSecondary = Color(0xFF2A1C00),
+            // Selected chips: amber-tinted, matching the prediction color.
+            secondaryContainer = Color(0xFF3D2C00),
+            onSecondaryContainer = LabColors.Prediction,
             tertiary = LabColors.Ideal,
             background = LabColors.Background,
             onBackground = LabColors.Text,
