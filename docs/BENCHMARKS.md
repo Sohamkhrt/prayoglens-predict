@@ -60,7 +60,7 @@ microphone timeline. The HUD's "Acoustic Δt sync" row shows the offset applied 
 | `:core-audio-dsp` | 38 (Part 7 gate, 2026-12-18) |
 | `:core-vision` | 34 (× 2 variants) |
 | `:core-slm` | 45 |
-| `:app` | 87 (Part 6 gate, 2026-12-18) |
+| `:app` | 90 (Part 8 gate, 2026-12-18) |
 | `web-sandbox` Vitest | 82 (52 of them parity checks against the Kotlin golden outputs) |
 | `web-sandbox` Playwright + axe | 7 |
 

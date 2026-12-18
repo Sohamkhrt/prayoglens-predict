@@ -483,3 +483,33 @@ measured, and the web app shows it as a measurement note.
 ### Not done here
 - No public deployment yet: `dist/` is ready for GitHub Pages / Cloudflare Pages / Vercel, but publishing needs the
   owner's account.
+
+## Part 8 — final audit and submission package ✅ (2026-12-18)
+
+### Audit
+`/judge-audit` over the repo; the full P0/P1 list is in `docs/AUDIT.md`. P0s fixed:
+1. Root `README.md` was missing. Added: hook line, sandbox and APK status, mermaid diagram of the two-phase memory
+   handoff, benchmark table copied verbatim from `docs/BENCHMARKS.md`, limitations (sunlight glare, soft-carpet
+   acoustics, offline Hindi pack, abstention, large angles, unverified hardware), AI/model transparency, build steps.
+2. Denied camera/microphone on the home screen left the student with no message. `permissionOutcomeNote()` in
+   `ui/SessionScreens.kt` now names what is off and points to Demo Replay Mode or Settings.
+3. Stale test counts in `docs/BENCHMARKS.md` updated.
+
+### README claim check
+Every number in the README appears in `docs/BENCHMARKS.md` with its source test; every component it names exists
+(`PhaseHandoffCoordinator`, `PhaseHandoffTest`, `GuardedCoachTest`, `NumericHallucinationGuardrail`, `ModelLocator`
+sideload path, `litertlm-android` 0.19.1, LiteRT 1.4.2, merged manifest without `INTERNET`). Things that do not exist
+yet (public sandbox URL, release APK, bundled models, phone measurements) are stated as such.
+
+### Files
+`README.md` (new), `docs/AUDIT.md` (new), `docs/BENCHMARKS.md`, `docs/PROGRESS.md`, `HANDOFF.md`,
+`android/app/src/main/java/com/prayoglens/predict/ui/SessionScreens.kt`,
+`android/app/src/test/kotlin/com/prayoglens/predict/PermissionNoteTest.kt` (new, 3 tests).
+
+### Test metrics
+- Gradle gate: BUILD SUCCESSFUL, 299 test cases, 0 failures (`:core-physics` 58, `:core-audio-dsp` 38,
+  `:core-vision` 34 × 2, `:core-slm` 45, `:app` 90). Lint 0 errors.
+- Web sandbox: typecheck clean, Vitest 82 passed, Playwright + axe 7 passed.
+
+### Still open (needs the owner or a phone)
+Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only measurements listed in `docs/AUDIT.md`.
