@@ -7,8 +7,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,8 +94,12 @@ fun ThreeCurveArOverlay(
 @Composable
 fun CurveLegend(modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        // An ink pill, so the three curve colours read the same here as on the dark chart.
+        modifier = modifier
+            .background(LabColors.Background, androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LegendItem("Your prediction", CurveStyle.DASHED, LabColors.Prediction)
@@ -104,11 +110,11 @@ fun CurveLegend(modifier: Modifier = Modifier) {
 
 @Composable
 private fun LegendItem(label: String, style: CurveStyle, color: androidx.compose.ui.graphics.Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(Modifier.size(width = 30.dp, height = 14.dp).clearAndSetSemantics {}) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Canvas(Modifier.size(width = 24.dp, height = 14.dp).clearAndSetSemantics {}) {
             val f = PlotFrame(0f, 0f, size.width, size.height, ExperimentType.BALL_BOUNCE)
             drawCurve(listOf(Point2D(0f, 0.5f), Point2D(1f, 0.5f)), f, color, style, 3.dp.toPx())
         }
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = color)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 1, softWrap = false)
     }
 }
