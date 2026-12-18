@@ -34,6 +34,8 @@ android {
     sourceSets["main"].assets.srcDir(rootProject.projectDir.resolve("../fixtures"))
     androidResources {
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.py:!__pycache__"
+        // LiteRtBackends memory-maps models/*.tflite, which needs them stored uncompressed.
+        noCompress += "tflite"
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

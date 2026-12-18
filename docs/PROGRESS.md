@@ -213,5 +213,90 @@ SessionControllerTest details:
 - REASONING_SLM currently runs the deterministic pipeline. Part 5 adds the SLM call in that phase, after the camera is released.
 - Fonts: the system sans-serif and monospace families stand in for Atkinson Hyperlegible, because bundling that font means downloading its files.
 
-### Next: Part 4 (`:core-vision` LiteRT delegate cascade, Kalman tracker, in-plane auto-calibration)
+## Part 4 — `:core-vision`: delegate cascade, hybrid tracker, in-plane calibration ✅
+
+### Files
+All under `android/core-vision/src/main/kotlin/com/prayoglens/vision/`:
+- `VisionTypes.kt`: `TargetKind`, `ActiveDelegate` (HUD labels `NPU`, `GPU`, `CPU_XNNPACK`, `CV_FALLBACK`), oriented `Detection`, `TrackedFrame`, `TrackSource`, packed I420 `YuvFrame`, and `YuvFrames.fromPlanes` (strided YUV_420_888 → packed, reusable).
+- `KalmanTracker2D.kt`: state [x, y, vx, vy, ay].
+  - Bridges up to 5 missing frames; on the 6th the track is `LOST`.
+  - A per-axis manoeuvre gate soft-resets position and velocity on a bounce or release, keeping gravity.
+  - `peek()` predicts without changing state.
+  - Presets: `forBall()` and `forPendulum()`.
+- `CvBlobDetector.kt`: the model-free fallback detector.
+  - Colour masks: orange or white ball, white badge. Frame differencing adds a motion cue.
+  - Grid connected components, then a rotation-invariant shape test from second moments (fill ratio, aspect).
+  - Full-resolution re-measure with pixel centres at +0.5.
+  - A 16-ray ring check rejects squares and other non-circular clutter.
+  - Scratch buffers are reused, and `release()` drops them.
+- `NeuralDetector.kt`:
+  - `ModelRunner` interface.
+  - `YuvTensorConverter`: YUV → RGB 320×320 in INT8, UINT8 or FLOAT32 quantization.
+  - `DetectionDecoder`: decodes `[1, N, 6]` output rows.
+  - `NeuralDetector` owns the runner and the reusable input buffer.
+- `DelegateSelector.kt`: ordered cascade. A backend counts only after it loads and finishes a warm-up inference; failure reasons go into `hudLine`.
+- `LiteRtBackends.kt`: the real backends.
+  - QNN HTP delegate (`com.qualcomm.qti:qnn-litert-delegate:2.53.0`, gated on `checkCapability(HTP_RUNTIME_QUANTIZED)`).
+  - LiteRT GPU via `CompatibilityList`.
+  - XNNPACK CPU with 4 threads.
+  - The asset is memory-mapped; a missing asset means `CV_FALLBACK`.
+- `HybridObjectTracker.kt`: neural detection first, then CV fallback (on low confidence or no model), then the Kalman filter.
+  - A delegate that throws mid-session is closed and never retried.
+  - `closeAndRelease()` closes the interpreter and delegate, drops the input tensor and CV buffers, and resets the filter. It is idempotent, and `process()` throws afterwards.
+- `InPlaneAutoCalibrator.kt`:
+  - Ball: median diameter over 15 stable frames. Size jumps and elongated blobs break the streak.
+  - Badge: 1 s static lock, scale from both sides, and a per-frame plus median aspect check that rejects Z-axis tilt.
+  - A pivot tap gives `lengthM`. Hints are shame-free.
+- `VisionFrameAnalyzer.kt`: CameraX `ImageAnalysis.Analyzer` → tracker. It reuses its frame, has its own `closeAndRelease()`, and closes every frame it receives after release.
+
+Other changed files:
+- `android/core-vision/build.gradle.kts`: adds LiteRT 1.4.2, LiteRT GPU, the QNN delegate and camera-core.
+- `android/gradle/libs.versions.toml`: entries for `litert`, `litert-gpu` and `qnn-litert-delegate`.
+- `android/app/build.gradle.kts`: `noCompress += "tflite"`.
+- `docs/CONTRACTS.md`: new sections for the detector model I/O and the vision outputs.
+- `AppScreenshotTest.kt`: lint fix (no `StateFlow.value` inside composition) and coroutine opt-in.
+- `DemoReplayCaptureSource.kt`: removed an always-true condition.
+
+### Tests
+`android/core-vision/src/test/kotlin/com/prayoglens/vision/` holds 34 tests, all passing.
+- `KalmanTracker2DTest` (8):
+  - Fixture dropped frames 40, 84 and 117 are bridged within 3 px of the analytic trajectory (y) and 2 px (x).
+  - Filtered RMS beats raw RMS away from impacts.
+  - g is learned from the track alone to within ±0.8 m/s².
+  - 5 consecutive drops are bridged within 5 px; the 6th gives LOST, and the next measurement re-initializes.
+  - The filter re-converges within 2 frames of every bounce.
+  - `peek` does not mutate state.
+  - The pendulum preset bridges 3 frames at peak swing speed within 4 px.
+  - Circular motion with periodic drops stays within 4 px.
+- `InPlaneAutoCalibratorTest` (9):
+  - Ball at 600, 900 and 1500 px/m: scale error under 2%.
+  - Streak resets on a size jump or blur.
+  - Badge: scale under 2% and L = 0.75 m ±2% after a ≥1 s lock; moving or missing frames restart the lock; a tilted badge is refused with a hint; locking waits for the pivot tap.
+  - End to end on anti-aliased rendered frames through `CvBlobDetector`: ball and badge both under 2%.
+- `CvBlobDetectorTest` (6): centre within 0.3 px and diameter within 2%; white ball; squares and streaks rejected; rotated badge sides within 2% at 0°, 17°, 28° and 90°; hint preference; `release()` frees everything.
+- `HybridObjectTrackerTest` (5):
+  - CV-only tracking of the rendered bounce fixture: centre error under 0.5 px, the 3 dropped frames bridged within 3 px, 0 frames lost.
+  - Neural to CV on low confidence.
+  - A crashing delegate is closed once and never retried.
+  - `closeAndRelease()` takes retained bytes to 0, closes the runner exactly once, is idempotent, and makes `process()` throw.
+- `DelegateSelectorTest` (6): NPU used when available; NPU → GPU → XNNPACK cascade with recorded reasons; all failing gives `CV_FALLBACK`; a runner reporting the wrong backend is rejected; YUV → tensor quantization; output decoding.
+
+### Gate
+`./gradlew :core-physics:test :core-vision:test testDebugUnitTest lintDebug assembleDebug`: BUILD SUCCESSFUL.
+- Tests: 58 physics, 35 audio, 34 vision (×2 variants under `:core-vision:test`), 39 app. 0 failures.
+- Lint: 0 errors, 7 warnings. The 2 lint errors from the earlier screenshot test are fixed.
+- `app-debug.apk` is 44.2 MB, up from 12.4 MB. Almost all of the growth is LiteRT CPU/GPU native libraries for 4 ABIs, plus the arm64-only QNN delegate (1.3 MB). Release builds should use ABI splits or an App Bundle.
+
+### Not verified / decisions for later Parts
+- No `.tflite` model ships, so the app runs `CV_FALLBACK` until `assets/models/ball_badge_int8.tflite` (contract in CONTRACTS.md) is added. The NPU, GPU and XNNPACK paths compile against the real APIs but have not run on a device.
+- The QNN HTP runtime libraries (`qnn-runtime`, 84 MB) are not bundled. On Snapdragon devices without them, the NPU attempt fails its capability check and the cascade moves to GPU.
+- The tracker is not wired into `:app` screens yet: live pendulum still says "use Demo Replay". The next step is a live vision `CaptureSource` that:
+  - binds `VisionFrameAnalyzer`;
+  - drives `InPlaneAutoCalibrator` on the Setup screen;
+  - applies `HorizonMath.levelingMatrix` to tracked points;
+  - feeds `BounceInput.trajectory` so g is measured;
+  - calls `closeAndRelease()` from the `VisionGate`.
+
+### Next: Part 5
+
 
