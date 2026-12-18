@@ -1,6 +1,7 @@
 package com.prayoglens.predict.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,6 +36,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -81,6 +83,9 @@ import com.prayoglens.predict.session.SessionUiState
 import com.prayoglens.predict.session.SessionViewModel
 import com.prayoglens.predict.sketch.SketchMath
 import com.prayoglens.predict.vision.FrameGeometry
+import com.prayoglens.slm.CoachLanguage
+import com.prayoglens.slm.CoachMode
+import com.prayoglens.slm.GroundedDeterministicCoach
 import com.prayoglens.predict.vision.LiveVision
 import com.prayoglens.vision.InPlaneAutoCalibrator
 import java.util.Locale
@@ -100,6 +105,9 @@ fun SessionApp(vm: SessionViewModel) {
     val state by c.state.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
     val frozen by vm.camera.frozenFrame.collectAsStateWithLifecycle()
+    val speaking by vm.speaking.collectAsStateWithLifecycle()
+    val coachNote by vm.coachNote.collectAsStateWithLifecycle()
+    val answer by vm.answer.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val stabilizer = remember { ImuHorizonStabilizer(context) }
@@ -108,6 +116,7 @@ fun SessionApp(vm: SessionViewModel) {
         onDispose { stabilizer.stop() }
     }
     val horizon by stabilizer.horizon.collectAsStateWithLifecycle()
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.listenForAnswer() }
     val visionStatus by vm.vision.status.collectAsStateWithLifecycle()
     LaunchedEffect(horizon.rollDeg) { vm.updateRoll(horizon.rollDeg) }
 
@@ -169,6 +178,27 @@ fun SessionApp(vm: SessionViewModel) {
                             onStopSound = vm::stopSound,
                             onRetest = { vm.stopSound(); c.retest() },
                             onHome = { vm.stopSound(); c.abort() },
+                            speaking = speaking,
+                            answer = answer,
+                            note = coachNote,
+                            onLanguage = vm::setLanguage,
+                            onSpeak = vm::speakCoach,
+                            onStopSpeak = vm::stopSpeaking,
+                            onListen = {
+                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                if (granted) vm.listenForAnswer() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            onAnswer = vm::setAnswer,
+                            onExport = {
+                                vm.exportReport { uri ->
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/pdf"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share lab report"))
+                                }
+                            },
                         )
                     }
                 }
@@ -675,6 +705,15 @@ internal fun CoachingScreen(
     onStopSound: () -> Unit,
     onRetest: () -> Unit,
     onHome: () -> Unit,
+    speaking: Boolean = false,
+    answer: String = "",
+    note: String? = null,
+    onLanguage: (CoachLanguage) -> Unit = {},
+    onSpeak: () -> Unit = {},
+    onStopSpeak: () -> Unit = {},
+    onListen: () -> Unit = {},
+    onAnswer: (String) -> Unit = {},
+    onExport: () -> Unit = {},
 ) {
     val result = state.result ?: return
     val payload = state.payload
@@ -715,15 +754,23 @@ internal fun CoachingScreen(
         }
 
         if (payload != null) {
+            val reply = state.coachReply
+            CoachBadge(reply?.badge ?: CoachMode.GROUNDED_TEMPLATE.badge, reply?.tokensPerSecond)
+            LanguageChips(state.language, onLanguage)
             Text(
-                payload.headline,
+                GroundedDeterministicCoach.headline(state.language),
                 style = MaterialTheme.typography.titleLarge,
                 color = LabColors.Prediction,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(payload.observation, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
-            payload.socraticQuestions.forEach { q ->
-                Text("•  $q", style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+            val asPayloadLayout = reply == null || (reply.mode == CoachMode.GROUNDED_TEMPLATE && state.language == CoachLanguage.ENGLISH)
+            if (asPayloadLayout) {
+                Text(payload.observation, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+                payload.socraticQuestions.forEach { q ->
+                    Text("•  $q", style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+                }
+            } else {
+                Text(reply.text, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
             }
             if (payload.facts.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().clipCard().padding(12.dp)) {
@@ -735,14 +782,41 @@ internal fun CoachingScreen(
                     }
                 }
             }
-            Text(
-                "Next: ${payload.nextStep}",
-                style = MaterialTheme.typography.bodyLarge,
-                color = LabColors.Measured,
+            if (asPayloadLayout) {
+                Text(
+                    "Next: ${payload.nextStep}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = LabColors.Measured,
+                )
+            }
+            if (reply != null) {
+                OutlinedButton(
+                    onClick = if (speaking) onStopSpeak else onSpeak,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                ) { Text(if (speaking) "Stop the voice" else "Listen to the coach") }
+            }
+            OutlinedTextField(
+                value = answer,
+                onValueChange = onAnswer,
+                label = { Text("Your thinking: type it, or tap Answer by voice") },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Your answer to the coach's questions" },
+                minLines = 2,
             )
+            OutlinedButton(onClick = onListen, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Answer by voice") }
+            note?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LabColors.TextMuted,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
         result.measurementWarnings.forEach {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted)
+        }
+        OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text("Save lab report (PDF) to share")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton("Home", Modifier.weight(1f), onClick = onHome)
@@ -753,6 +827,32 @@ internal fun CoachingScreen(
 }
 
 // ------------------------------------------------------------------ shared bits
+
+/** Honest label for who wrote the words on screen, with the model's decode speed when it ran. */
+@Composable
+private fun CoachBadge(badge: String, tokensPerSecond: Double?) {
+    val speed = tokensPerSecond?.let { String.format(Locale.US, "  ·  %.1f tokens/s", it) } ?: ""
+    Text(
+        "$badge$speed",
+        style = LabType.telemetry,
+        color = LabColors.TextMuted,
+        modifier = Modifier.semantics { contentDescription = "Coach: $badge" },
+    )
+}
+
+@Composable
+private fun LanguageChips(selected: CoachLanguage, onSelect: (CoachLanguage) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+        listOf(CoachLanguage.ENGLISH to "English", CoachLanguage.HINDI to "हिन्दी").forEach { (lang, label) ->
+            FilterChip(
+                selected = selected == lang,
+                onClick = { onSelect(lang) },
+                label = { Text(label) },
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Coach language: $label" },
+            )
+        }
+    }
+}
 
 /** Student-facing names for grounded facts (the keys stay machine-readable for the guardrail). */
 internal fun factLabel(key: String): String = when (key) {

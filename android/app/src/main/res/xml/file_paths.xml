@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Lab reports are written to <external files>/reports (or the cache when external storage is missing). -->
+    <external-files-path name="reports" path="reports/" />
+    <cache-path name="reports_cache" path="reports/" />
+</paths>

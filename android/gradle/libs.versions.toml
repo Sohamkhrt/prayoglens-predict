@@ -1,7 +1,7 @@
 [versions]
 # AGP 8.x line (8.13.2 requires Gradle >= 8.13; wrapper pinned to 8.14.3)
 agp = "8.13.2"
-kotlin = "2.2.21"
+kotlin = "2.4.0"
 # AndroidX versions chosen to compile against compileSdk 35 (newer lines require 36+)
 coreKtx = "1.16.0"
 activityCompose = "1.10.1"
@@ -14,11 +14,16 @@ junitJupiter = "5.14.5"
 camerax = "1.4.2"
 # Screenshot rendering on the JVM (SDK 35 support, matches Compose BOM 2025.05)
 robolectric = "4.15.1"
-# LiteRT 1.4.x keeps the classic Interpreter + GpuDelegate API
+# LiteRT 1.4.x keeps the classic Interpreter + GpuDelegate API (2.x removed Delegate and the gpu package)
 litert = "1.4.2"
 # Qualcomm QNN delegate (Hexagon NPU); the 84 MB qnn-runtime is not bundled
 qnnDelegate = "2.53.0"
 roborazzi = "1.44.0"
+# On-device LLM runtime (Google Maven); loads .litertlm models such as Qwen2.5-1.5B-Instruct
+# 0.19.1 is the newest LiteRT-LM that does not pull in LiteRT 2.x (0.20+ does, which would break core-vision)
+litertlm = "0.19.1"
+# CameraX exposes ListenableFuture; it no longer arrives transitively since LiteRT 2.x joined the graph
+guava = "33.8.0-android"
 androidxTestJunit = "1.2.1"
 junit4 = "4.13.2"
 
@@ -45,6 +50,8 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
 litert-gpu = { group = "com.google.ai.edge.litert", name = "litert-gpu", version.ref = "litert" }
 qnn-litert-delegate = { group = "com.qualcomm.qti", name = "qnn-litert-delegate", version.ref = "qnnDelegate" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
