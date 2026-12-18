@@ -364,4 +364,66 @@ After analysis the session releases vision (unbind CameraX → close tracker →
 
 ### Next: Part 6
 
+## Part 6 — HackTracker HUD, PrayogMetrics logging, ADB stress harness ✅ code + gate (2026-12-18); phone stress run pending
 
+### What a run does now
+A debug or release build can show a profiling overlay ("HackTracker") from the small 48 dp "HUD" chip under the phase
+header. It shows the memory phase and run number, vision fps and delegate, the acoustic Δt sync offset, SLM tokens/s,
+guardrail status, native/dalvik heap, process RSS, thermal level and an offline badge. The same values are logged to
+logcat under `PrayogMetrics`. Debug builds also accept launch extras (`--ez hud true`, `--ei stress_cycles N`,
+`--es stress_experiment bounce|pendulum`) so `scripts/stress_test_adb.sh` can drive N Demo Replay cycles
+(Phase A → Phase B → Retest) through the real `SessionController` and rewrite the stress block of `docs/BENCHMARKS.md`.
+
+### Files
+- `:app` new: `metrics/HackMetrics.kt` (values, `MemoryPhase`, `GuardrailStatus`, `OfflineBadge`, `MetricsFormat`),
+  `metrics/HackMetricsMonitor.kt` (`DeviceProbe` interface, state → metrics, `PrayogMetrics` log lines),
+  `metrics/AndroidDeviceProbe.kt`, `ui/HackTrackerHud.kt`, `stress/StressRunner.kt` (`PrayogStress` lines:
+  `START`, `CYCLE i/N ok`, `DONE` / `FAIL`).
+- `:app` edited: `MainActivity` (debug-only extras), `SessionController` (`onPhaseChanged` callback: a `StateFlow`
+  conflated fast transitions, so phase logging hooks the controller directly), `SessionViewModel`, `SessionScreens`
+  (HUD placed 56 dp down, below "Step n of 4"), `capture/CaptureSourceFactoryImpl`, `capture/LiveAudioBounceCaptureSource`.
+- Tests: `HackMetricsTest`, `StressRunnerTest`, `HackTrackerHudTest`, and the `09_profiling_hud` case in `AppScreenshotTest`.
+- `scripts/stress_test_adb.sh` (exit 0 = all cycles, 0 crashes, 0 OOMs; 1 = failure; 2 = bad usage / no device).
+- `docs/BENCHMARKS.md` (JVM-measured numbers; the on-device block is written only by the script).
+- `docs/screenshots/09_profiling_hud.png`.
+
+### HUD layout fix found by the screenshot check
+The first `09_profiling_hud` render showed a tall, see-through panel (one label line + one value line per metric, and
+Material's 24 sp body line height) that covered "Hear the Difference" and the language chips and was hard to read over
+the curves. The panel is now opaque (`LabColors.Surface`), one line per metric with a 14 sp line height, 292 dp wide.
+Measured content box: 272 × 160 dp. It now sits inside the curve card, clear of the phase header and every control.
+`HackTrackerHudTest.panelIsCompactSoItStaysAboveTheCoachingControls` guards the size (≤ 292 × 220 dp), and the
+pass-through test now taps the panel's real centre instead of a fixed pixel. The screenshot test uses the app's own
+placement (56 dp top, 8 dp end padding).
+
+### Test metrics
+Part 6 tests in `:app`: HackMetricsTest 10, StressRunnerTest 4, HackTrackerHudTest 4 (incl. 48 dp toggle, touches pass
+through the panel, panel size limit).
+
+Gate `./gradlew :core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug assembleDebug`:
+BUILD SUCCESSFUL, 293 test cases, 0 failures.
+
+| Module | Tests |
+| --- | --- |
+| `:core-physics` | 58 |
+| `:core-audio-dsp` | 35 |
+| `:core-vision` | 34 × 2 variants |
+| `:core-slm` | 45 |
+| `:app` | 87 |
+
+- Lint: 0 errors (warnings: `app` 7, `core-audio-dsp` 1, `core-slm` 1, `core-vision` 1; same kinds as Part 5).
+- Debug APK: 96.8 MB.
+- `./gradlew :app:testDebugUnitTest -Pscreenshots`: BUILD SUCCESSFUL; `09_profiling_hud.png` checked by eye.
+- `scripts/stress_test_adb.sh`: `bash -n` clean; with no device attached it exits 2 with a clear message.
+
+This gate ran on Linux (OpenJDK 21, Android SDK platform 35 / build-tools 35.0.0), not the Windows box. Only
+`09_profiling_hud.png` was regenerated there; the other screenshots were left as rendered on Windows, because
+Linux font rendering changes their pixels without changing the UI.
+
+### Not verified (needs a phone)
+- The 15-cycle stress run (`scripts/stress_test_adb.sh -n 15 -e both`). The emulator earlier started a run and logged
+  real `PrayogMetrics` lines, but software rendering was too slow to finish cycles. `docs/BENCHMARKS.md` still says
+  "No run recorded yet" for that block, on purpose.
+- Real heap/RSS/thermal values, HUD over a live camera preview, and SLM tokens/s with a sideloaded model.
+
+### Next: Part 7 (web sandbox)
