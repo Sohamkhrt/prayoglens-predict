@@ -1,0 +1,144 @@
+# PrayogLens Predict — Frozen Contracts (schema v1)
+
+These are the data contracts every module and the web sandbox agree on. They are **frozen**:
+changing one means changing all three sources together and bumping `CONTRACT_SCHEMA_VERSION`.
+
+| Source of truth | Path |
+| --- | --- |
+| Kotlin (`@Serializable`) | `android/core-physics/src/main/kotlin/com/prayoglens/contracts/Contracts.kt` |
+| TypeScript mirror | `web-sandbox/src/contracts.ts` |
+| This document | `docs/CONTRACTS.md` |
+
+## Conventions
+
+- **Units:** SI (m, s, m/s²) unless the field name says otherwise: `Px`, `Mm`, `Deg`, `Db`, `Pct`, `Ms`.
+- **Image coordinates:** origin top-left, +x right, **+y down**.
+- **Normalized curves** (`SketchPrediction`, `idealCurvePoints`, `measuredCurvePoints`): x = time
+  across the capture window in 0..1; y = height (bounce) or angle magnitude (pendulum) in 0..1,
+  where 1 = the release height/angle and 0 = floor/rest.
+- **JSON:** `kotlinx.serialization` with `encodeDefaults = true`, `explicitNulls = true`,
+  `ignoreUnknownKeys = true` (`ContractJson`). Nullable Kotlin fields are always present in JSON
+  as `null`; TypeScript types them as `T | null`. Enums serialize as their exact name string.
+
+## Kotlin definitions
+
+```kotlin
+const val CONTRACT_SCHEMA_VERSION: Int = 1
+
+@Serializable enum class ExperimentType { BALL_BOUNCE, DAMPED_PENDULUM }
+
+@Serializable data class Point2D(val x: Float, val y: Float)
+
+@Serializable data class CalibrationLock(
+    val pxPerMeter: Double,
+    val planeConfidence: Float,      // 0..1, reference object lies in the motion plane
+    val referenceObjectMm: Double,   // 40.0 (ball diameter) or 85.6 (ID badge long edge)
+    val timestampMs: Long,
+)
+
+@Serializable data class SketchPrediction(
+    val experimentType: ExperimentType,
+    val normalizedPoints: List<Point2D>,
+    val predictedPeaks: List<Float>, // normalized apex heights / swing amplitudes
+)
+
+@Serializable data class AcousticImpactEvent(
+    val timestampSec: Double,
+    val peakAmplitudeDb: Float,
+    val snrDb: Float,
+)
+
+@Serializable enum class MisconceptionCode {
+    LINEAR_BOUNCE_DECAY, ENERGY_CONSERVATION_ASSUMED, MASS_FALL_FALLACY,
+    LARGE_ANGLE_SHM_BREAKDOWN, UNDAMPED_IDEAL_EXPECTATION, ACCURATE_INTUITION,
+    INSUFFICIENT_DATA, // solver abstained (confidenceScore < 0.5)
+}
+
+@Serializable data class PhysicsResult(
+    val experimentType: ExperimentType,
+    val gMeasured: Double?,          // m/s^2
+    val restitutionE: Double?,       // bounce only
+    val energyLossPct: Double?,      // bounce only, (1 - e^2) * 100
+    val dampingGamma: Double?,       // pendulum only, 1/s, theta0 * exp(-gamma t) cos(wt + phi)
+    val releaseAngleDeg: Double?,    // pendulum only
+    val periodMeasuredSec: Double?,  // pendulum only
+    val periodIdealSec: Double?,     // pendulum only, 2*pi*sqrt(L/g)
+    val rSquared: Double,
+    val sketchRmse: Double?,         // null when no sketch was drawn
+    val idealCurvePoints: List<Point2D>,
+    val measuredCurvePoints: List<Point2D>,
+    val misconceptionCode: MisconceptionCode,
+    val confidenceScore: Double,     // < 0.5 => abstain: the coach must not quote numbers
+    val measurementWarnings: List<String>,
+)
+
+@Serializable enum class SessionPhase {
+    IDLE, CALIBRATING, PREDICTING, CAPTURING, RELEASING_VISION, REASONING_SLM, COACHING
+}
+```
+
+`PhysicsResult` is the **only** source of numbers. The SLM may paraphrase them; it never computes
+them. The `NumericHallucinationGuardrail` (Part 5) checks every number in SLM output against these
+fields and falls back to the grounded template coach on any mismatch.
+
+## Session state machine
+
+```text
+IDLE ──► CALIBRATING ──► PREDICTING ──► CAPTURING ──► RELEASING_VISION ──► REASONING_SLM ──► COACHING
+  ▲            │              │              │                │                    │              │
+  └────────────┴──────────────┴──────────────┴────────────────┴────────────────────┴──────────────┘
+                                   any phase may abort to IDLE
+COACHING ──► CALIBRATING   ("Retest": releases the SLM kv-cache first)
+```
+
+| From | Allowed next |
+| --- | --- |
+| `IDLE` | `CALIBRATING` |
+| `CALIBRATING` | `PREDICTING`, `IDLE` |
+| `PREDICTING` | `CAPTURING`, `IDLE` |
+| `CAPTURING` | `RELEASING_VISION`, `IDLE` |
+| `RELEASING_VISION` | `REASONING_SLM`, `IDLE` |
+| `REASONING_SLM` | `COACHING`, `IDLE` |
+| `COACHING` | `CALIBRATING`, `IDLE` |
+
+There is deliberately no `CAPTURING → REASONING_SLM` edge: vision memory must be released
+(`RELEASING_VISION`) before the SLM loads. Encoded as `SessionPhase.allowedNext` /
+`canTransitionTo()` in Kotlin and `ALLOWED_NEXT` / `canTransition()` in TypeScript.
+
+## Fixture schema (`fixtures/*.json`)
+
+```kotlin
+@Serializable data class TrajectorySample(
+    val frameIndex: Int, val tSec: Double,
+    val xPx: Double?, val yPx: Double?,   // null = dropped frame
+)
+
+@Serializable data class FixtureGroundTruth(
+    val g: Double,
+    val restitutionE: Double? = null, val dropHeightM: Double? = null,
+    val impactTimesSec: List<Double> = emptyList(), val apexHeightsM: List<Double> = emptyList(),
+    val dampingGamma: Double? = null, val releaseAngleDeg: Double? = null, val lengthM: Double? = null,
+    val periodMeasuredSec: Double? = null, val periodIdealSec: Double? = null,
+    val releaseTimeSec: Double? = null,
+)
+
+@Serializable data class TrajectoryFixture(
+    val schemaVersion: Int, val name: String, val experimentType: ExperimentType,
+    val fps: Double, val imageWidthPx: Int, val imageHeightPx: Int,
+    val pxPerMeter: Double, val referenceObjectMm: Double, val referenceObjectPx: Double,
+    val pivotPx: Point2D?,       // pendulum only
+    val floorYPx: Double?,       // bounce only: y where the ball's bottom touches the floor
+    val jitterSigmaPx: Double, val droppedFrameIndices: List<Int>,
+    val samples: List<TrajectorySample>, val groundTruth: FixtureGroundTruth,
+)
+```
+
+## Golden fixtures (generated by `fixtures/generate_fixtures.py`, seed 20261218)
+
+| File | Contents |
+| --- | --- |
+| `bounce_pingpong_tile.wav` | 48 kHz mono 16-bit PCM, 2.90 s (a 6th impact would land at 2.98 s). 5 impacts from a 1.00 m drop, e = 0.78, g = 9.81, each followed by a −14 dB echo 25 ms later that the detector's refractory window must reject. Pink noise at −35 dBFS RMS plus a 50 Hz hum at −45 dBFS. Impact times are in `bounce_pingpong_trajectory.json → groundTruth.impactTimesSec` (same timeline). |
+| `bounce_pingpong_trajectory.json` | 60 FPS ball-center track, 900 px/m, Gaussian jitter σ = 0.75 px clipped to ±1.5 px, 3 dropped frames (`xPx`/`yPx` = null). Ball released at t = 0.25 s. |
+| `pendulum_large_angle.json` | 60 FPS bob track, L = 0.75 m, released from 28° after a 1.0 s static pre-release lock, γ = 0.04 s⁻¹, full nonlinear dynamics (RK4). |
+| `pendulum_small_angle.json` | Same rig released from 10°. |
+| `MANIFEST.json` | SHA-256 of every fixture, so regenerations can be checked for determinism. |
