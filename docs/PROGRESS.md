@@ -91,5 +91,54 @@ Handoff log. Every Part appends what changed, how it was verified, and what the 
   values (`heightRetainedPct`, `periodDeviationPct`) the template coach already says.
 - `:core-physics` is a JVM module, so `testDebugUnitTest` does not run it; `/verify` must include `:core-physics:test`.
 
-### Next: Part 2 (`:core-audio-dsp` impact detector + curve sonifier)
+## Part 2 — `:core-audio-dsp` acoustic Δt + stereo curve sonification (DONE, 2026-12-18)
+
+### Files (all under `android/core-audio-dsp/src/`)
+- `main/AndroidManifest.xml` — declares `RECORD_AUDIO` (requested at runtime by `:app`).
+- `main/.../audio/Biquad.kt` — RBJ biquad; two cascaded 600 Hz Butterworth high-passes (24 dB/oct).
+- `main/.../audio/Fft.kt` — radix-2 FFT with precomputed twiddles and a Hann window.
+- `main/.../audio/WavReader.kt` — 16-bit PCM RIFF reader (stereo is downmixed); also used by Demo Replay Mode.
+- `main/.../audio/AcousticBounceDetector.kt` — pure Kotlin, streaming, no Android imports.
+  - Each 64-sample hop (1.33 ms) computes hop energy plus log-spectral flux from a 256-point frame.
+  - Adaptive floor: 0.5 s median of energy, and median + 8·MAD of flux. Refreshed every 8 hops.
+  - Trigger needs flux above threshold, energy ≥ floor + 12 dB, and the 90 ms refractory window to have passed.
+  - The onset is back-dated to the first sample at 20% of the high-passed peak.
+  - Impulsiveness gate: RMS 8–18 ms after the onset must be below 20% of the peak. This rejects steady noise, voice and level steps.
+  - Timestamps count samples since stream start, so constant OS latency cancels in `intervals()`.
+- `main/.../audio/CurveSonifier.kt` — pure PCM synthesizer.
+  - Left ear: a triangle wave following the prediction. Right ear: a 3-partial harmonic tone following the measurement, plus 3 kHz clicks at impacts.
+  - Pitch f = 220·4^y Hz (pendulum uses (y+1)/2).
+  - When the two curves diverge by more than 1 semitone, a 4–8 Hz tremolo appears, up to 35% depth.
+  - Hard ceiling 0.95.
+- `main/.../audio/CurveSonifierPlayer.kt` — static stereo float `AudioTrack` (USAGE_MEDIA / CONTENT_TYPE_SONIFICATION).
+- `main/.../audio/LiveAudioCaptureEngine.kt` — `AudioRecord` at 48 kHz, mono, PCM_16BIT.
+  - Source order: UNPROCESSED, then VOICE_RECOGNITION, then MIC.
+  - 10 ms reads on `Dispatchers.IO`, exposed as a cold `Flow<AcousticImpactEvent>`.
+  - Cancelling the collector stops and releases the recorder in `finally`. Throws `SecurityException` without permission.
+- `test/.../audio/` — `AudioTestSupport` (fixture loader, synthetic scene builder) plus 3 test classes.
+
+### Test metrics — `./gradlew :core-audio-dsp:testDebugUnitTest`: 35 tests, 0 failures, 5.5 s
+| Class | Tests |
+| --- | --- |
+| AcousticBounceDetectorTest | 20. Covers: the WAV fixture; 5 chunk sizes (1 to 1M samples) giving identical output; latency padding; echoes; voice; hum; NaN/clipping; reset; 12 random bounce trains |
+| CurveSonifierTest | 11. Covers: pitch mapping and glide; L/R routing; ceiling under 3× overdrive; click placement; tremolo; pendulum range; determinism; PCM16 |
+| DspPrimitivesTest | 4. Covers: WAV decode/downmix/reject; high-pass response (50 Hz < −60 dB, 3 kHz ±0.5 dB); FFT bin and magnitude |
+
+### Measured on `fixtures/bounce_pingpong_tile.wav` (−35 dBFS pink noise, 50 Hz hum, +25 ms echoes)
+- Impacts: 5 of 5 detected, 0 false positives; the echoes are rejected.
+- Onset error: −0.003, +0.036, +0.019, −0.003 and +0.004 ms. SNR 24.5–32.9 dB.
+- Δt error: +0.040, −0.017, −0.022 and +0.007 ms. Maximum 0.040 ms against the 8 ms budget.
+- Cost: 116 ms per 2.9 s clip on the desktop JVM, about 4% of real time.
+- Sonifier peaks stay ≤ 0.95 (0.35 at default levels); output is interleaved L/R float.
+
+### Gate — `./gradlew :core-physics:test testDebugUnitTest lintDebug assembleDebug`
+- BUILD SUCCESSFUL. Tests: 58 in `:core-physics` and 35 in `:core-audio-dsp`.
+- Lint: 0 errors. `core-audio-dsp` has the one usual warning (compileSdk 36 available).
+
+### Decisions for later Parts
+- Use the bundled WAV through `AcousticBounceDetector.detectAll` in Demo Replay Mode (Part 3), so the demo path matches the live path.
+- `:app` must request `RECORD_AUDIO` before collecting `LiveAudioCaptureEngine.impacts()`. Audio capture holds no vision memory, so it may keep running through CAPTURING.
+- Bounces closer than 90 ms apart are rejected by design (refractory window). The solver already needs ≥ 3 impacts.
+
+### Next: Part 3 (`:app` CameraX, prediction canvas, AR overlay, SessionViewModel, Demo Replay Mode)
 
