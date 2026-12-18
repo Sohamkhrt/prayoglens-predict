@@ -36,6 +36,7 @@ class PhysicsPipeline(
                     samples = recording.samples,
                     pivotPx = recording.pivotPx,
                     pxPerMeter = recording.pxPerMeter,
+                    lengthM = recording.lengthM,
                 ),
             )
         }

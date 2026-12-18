@@ -22,6 +22,8 @@ data class CaptureRecording(
     val pxPerMeter: Double?,
     val floorYPx: Double?,
     val pivotPx: Point2D?,
+    /** Pendulum length from the ID-badge lock; null = the solver measures it from the track. */
+    val lengthM: Double? = null,
 ) {
     enum class Source { DEMO_REPLAY, LIVE }
 }
@@ -37,6 +39,8 @@ data class CaptureSnapshot(
     val floorYPx: Double?,
     val pivotPx: Point2D?,
     val recording: CaptureRecording? = null,
+    /** Live runs: camera frames recorded so far (0 when the camera isn't recording). */
+    val liveFrames: Int = 0,
 ) {
     val finished: Boolean get() = recording != null
 }

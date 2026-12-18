@@ -290,12 +290,51 @@ Other changed files:
 ### Not verified / decisions for later Parts
 - No `.tflite` model ships, so the app runs `CV_FALLBACK` until `assets/models/ball_badge_int8.tflite` (contract in CONTRACTS.md) is added. The NPU, GPU and XNNPACK paths compile against the real APIs but have not run on a device.
 - The QNN HTP runtime libraries (`qnn-runtime`, 84 MB) are not bundled. On Snapdragon devices without them, the NPU attempt fails its capability check and the cascade moves to GPU.
-- The tracker is not wired into `:app` screens yet: live pendulum still says "use Demo Replay". The next step is a live vision `CaptureSource` that:
-  - binds `VisionFrameAnalyzer`;
-  - drives `InPlaneAutoCalibrator` on the Setup screen;
-  - applies `HorizonMath.levelingMatrix` to tracked points;
-  - feeds `BounceInput.trajectory` so g is measured;
-  - calls `closeAndRelease()` from the `VisionGate`.
+- The tracker was wired into the app afterwards; see "Part 4b" below.
+
+## Part 4b — live camera wiring into `:app` ✅ (2026-12-18)
+
+### What a live run does now
+1. **Setup (CALIBRATING):** CameraX binds Preview + `ImageAnalysis` (YUV_420_888, keep-only-latest, own thread). `LiveVision` builds the tracker on the first frame through `LiteRtBackends.select` (NPU → GPU → XNNPACK → CV) and feeds `InPlaneAutoCalibrator`. The Setup card shows the calibrator's hint and progress, then "Scale locked" with px/m (and pendulum length). The lock goes to `SessionController.lockCalibration`.
+   - Pendulum: tap the preview to mark the pivot (FILL_CENTER tap → image mapping). "Predict next" stays disabled until the badge locks.
+   - Bounce: if the ball never locks, the button reads "Continue with bounce timing only" (audio Δt still works, rule 4).
+2. **Observe (CAPTURING):** the overlay draws the tracked point (faded when Kalman-bridged) and the pivot line; the HUD shows the active delegate line; telemetry shows recorded frames.
+   - Points are rotated from sensor to upright with `rotationDegrees`, then levelled with `HorizonMath.levelingMatrix` using the IMU roll at recording start.
+   - Bounce: the camera track is put on the microphone timeline by `TimelineAligner` (median offset between the ball's floor touches and the acoustic impacts), so `BounceInput.trajectory` measures g.
+   - Pendulum: `LivePendulumCaptureSource` records until Done (or 20 s) and passes pivot, px/m and `lengthM` to `PendulumInput`.
+3. **RELEASING_VISION:** the `VisionGate` unbinds CameraX (analyzer closed), then `LiveVision.closeAndRelease()` closes the tracker (interpreter, delegate, buffers) before reasoning.
+
+### Files
+- New, `app/src/main/java/com/prayoglens/predict/`:
+  - `vision/LiveVision.kt`: tracker owner and `VisionFrameSink`; modes OFF/CALIBRATING/TRACKING/RECORDING; `StateFlow<Status>`; `VisionRecorder` + `VisionRecording`; `TrackerFactory`.
+  - `vision/FrameGeometry.kt`: buffer → upright rotation; FILL_CENTER `PreviewMapping`.
+  - `capture/LivePendulumCaptureSource.kt`, `capture/TimelineAligner.kt`.
+  - `ui/VisionOverlay.kt`: tracked point, pivot crosshair, contentDescription.
+- Changed:
+  - `core-vision/.../VisionFrameAnalyzer.kt`: now hands frames, `rotationDegrees` and timestamp to a `VisionFrameSink` (tracking moved to `LiveVision`).
+  - `camera/CameraSession.kt`: binds `ImageAnalysis`; unbind/release close the analyzer; `shutdown()` stops the analyzer thread.
+  - `capture/LiveAudioBounceCaptureSource.kt`: optional `VisionRecorder`; fused, aligned recording with `pxPerMeter`.
+  - `capture/Capture.kt`: `CaptureRecording.lengthM`, `CaptureSnapshot.liveFrames`.
+  - `capture/CaptureSourceFactoryImpl.kt`: live pendulum source.
+  - `session/SessionController.kt`: `lockCalibration(lock)`; live pendulum needs the lock to leave CALIBRATING; reworded the no-camera notice.
+  - `session/SessionViewModel.kt`: owns `LiveVision`, prepares it on CALIBRATING, releases it on IDLE / vision gate / onCleared; forwards roll and pivot taps.
+  - `session/PhysicsPipeline.kt`: passes `lengthM`.
+  - `ui/SessionScreens.kt`: calibration card, pivot tap, overlay, delegate HUD, frame telemetry.
+
+### Tests (13 new, `app/src/test/kotlin/com/prayoglens/predict/`)
+- `LiveVisionTest` (6): rotation and preview mapping; ball calibration from rotated synthetic YUV frames (scale within 2%, CV_FALLBACK HUD); levelled samples on the capture timeline (roll 10°); badge lock + pivot tap gives L = 0.40 m; release frees buffers and ignores late frames; pivot ignored outside a run.
+- `LiveCaptureTest` (7): floor touches line up with impacts and the clock offset is recovered for −90…+120 ms lags; fused bounce gives g = 9.81 ± 0.3 and e = 0.78 ± 0.02 from the fixture; uncalibrated camera stays audio-only; live pendulum period within 1% and release angle 28° ± 1°; too-short track is refused; the session waits for the badge lock and releases vision once, in RELEASING_VISION; factory builds both live sources.
+
+### Gate
+`./gradlew :core-physics:test :core-vision:test testDebugUnitTest lintDebug assembleDebug`: BUILD SUCCESSFUL in 1m 27s.
+- Tests: 58 physics, 35 audio, 68 vision (34 × 2 variants), 52 app. 0 failures.
+- Lint: 0 errors, 8 warnings (all pre-existing kinds: SDK level, orientation lock, manifest).
+- `app-debug.apk`: 44.4 MB.
+
+### Not verified
+- Not run on a phone: camera binding, real frame rates, tap-to-pivot accuracy and the delegate cascade are covered only by JVM tests with synthetic frames and scripted recorders.
+- Preview/analysis aspect: the tap and overlay mapping assume both use the default 4:3 output.
+- Still no `.tflite` model, so live runs use `CV_FALLBACK`.
 
 ### Next: Part 5
 
