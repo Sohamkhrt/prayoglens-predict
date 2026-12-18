@@ -60,6 +60,8 @@ class SessionController(
     private val pipeline: PhysicsPipeline = PhysicsPipeline(),
     private val computeDispatcher: CoroutineDispatcher,
     private val coachGateway: CoachGateway = TemplateCoachGateway(),
+    /** Called for every transition, in order, on the thread that made it (never conflated like [state]). */
+    private val onPhaseChanged: (SessionPhase) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(SessionUiState())
     val state: StateFlow<SessionUiState> = _state.asStateFlow()
@@ -213,6 +215,7 @@ class SessionController(
         check(current.canTransitionTo(next)) { "Illegal session transition $current → $next" }
         _state.update { it.copy(phase = next) }
         synchronized(_phaseLog) { _phaseLog += next }
+        onPhaseChanged(next)
     }
 
     private fun unavailableNotice(type: ExperimentType): String = when (type) {

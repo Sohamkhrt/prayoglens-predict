@@ -29,6 +29,8 @@ class LiveAudioBounceCaptureSource(
     private val settleSec: Double = 1.2,
     private val minImpacts: Int = 3,
     private val tickMs: Long = 50,
+    /** Camera→microphone clock offset (s) applied to the track, or null when no bounces paired up. For the HUD. */
+    private val onSyncOffset: (Double?) -> Unit = {},
 ) : CaptureSource {
 
     override val experimentType = ExperimentType.BALL_BOUNCE
@@ -78,9 +80,9 @@ class LiveAudioBounceCaptureSource(
         )
 
     private fun recording(elapsed: Double, impacts: List<AcousticImpactEvent>, track: VisionRecording?): CaptureRecording {
-        val samples: List<TrajectorySample> = track?.samples?.let { s ->
-            TimelineAligner.offsetSec(s, impacts.map { it.timestampSec })?.let { TimelineAligner.shift(s, it) } ?: s
-        } ?: emptyList()
+        val offset = track?.samples?.let { TimelineAligner.offsetSec(it, impacts.map { e -> e.timestampSec }) }
+        onSyncOffset(offset)
+        val samples: List<TrajectorySample> = track?.samples?.let { s -> offset?.let { TimelineAligner.shift(s, it) } ?: s } ?: emptyList()
         return CaptureRecording(
             experimentType = experimentType,
             source = source,

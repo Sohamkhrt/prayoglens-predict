@@ -168,4 +168,22 @@ class AppScreenshotTest {
         check(c.state.value.phase == SessionPhase.COACHING)
         return c.state.value
     }
+
+    @Test
+    @Config(qualifiers = "w400dp-h1500dp-xxhdpi")
+    fun profilingHudOverCoaching() = runTest {
+        val s = finishedRun(ExperimentType.BALL_BOUNCE) { SketchMath.fromStroke(handDrawnStroke(), ExperimentType.BALL_BOUNCE) }
+        val m = com.prayoglens.predict.metrics.HackMetrics(
+            phase = com.prayoglens.predict.metrics.MemoryPhase.B_SLM, run = 7, visionFps = 29.7, delegate = "CV_FALLBACK",
+            acousticSyncMs = -3.2, tokensPerSecond = 18.4, guardrail = com.prayoglens.predict.metrics.GuardrailStatus.VERIFIED,
+            nativeHeapMb = 41.0, dalvikHeapMb = 9.0, rssMb = 388.0, thermal = "LIGHT",
+            offline = com.prayoglens.predict.metrics.OfflineBadge.OFFLINE_100,
+        )
+        shoot("09_profiling_hud", SessionPhase.COACHING) {
+            Box(Modifier.fillMaxSize()) {
+                coaching(s)
+                com.prayoglens.predict.ui.HackTrackerHud(m, visible = true, onToggle = {}, modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd))
+            }
+        }
+    }
 }

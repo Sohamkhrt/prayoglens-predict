@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 class CaptureSourceFactoryImpl(
     private val fixtures: DemoFixtures,
     private val vision: VisionRecorder?,
+    private val onSyncOffset: (Double?) -> Unit = {},
     private val liveImpacts: () -> Flow<AcousticImpactEvent>,
 ) : CaptureSourceFactory {
 
@@ -21,7 +22,7 @@ class CaptureSourceFactoryImpl(
             fixture = fixtures.trajectory(type),
             audio = if (type == ExperimentType.BALL_BOUNCE) fixtures.bounceAudio() else null,
         )
-        type == ExperimentType.BALL_BOUNCE -> LiveAudioBounceCaptureSource(liveImpacts, vision)
+        type == ExperimentType.BALL_BOUNCE -> LiveAudioBounceCaptureSource(liveImpacts, vision, onSyncOffset = onSyncOffset)
         else -> vision?.let { LivePendulumCaptureSource(it) }
     }
 }
