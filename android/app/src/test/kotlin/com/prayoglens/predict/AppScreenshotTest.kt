@@ -30,6 +30,7 @@ import com.prayoglens.predict.ui.LabColors
 import com.prayoglens.predict.ui.LabTheme
 import com.prayoglens.predict.ui.PhaseHeader
 import com.prayoglens.predict.ui.PredictScreen
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -97,7 +98,8 @@ class AppScreenshotTest {
     @Test
     fun home() = runTest {
         val c = newController()
-        shoot("01_home", SessionPhase.IDLE) { HomeScreen(c.state.value, c) }
+        val home = c.state.value
+        shoot("01_home", SessionPhase.IDLE) { HomeScreen(home, c) }
     }
 
     @Test
@@ -116,7 +118,8 @@ class AppScreenshotTest {
         c.begin(); c.confirmCalibration()
         c.updateSketch(SketchMath.fromStroke(handDrawnStroke(), ExperimentType.BALL_BOUNCE))
         c.answerMassProbe(MassProbeAnswer.SAME)
-        shoot("03_predict_draw", SessionPhase.PREDICTING) { PredictScreen(c.state.value, c) }
+        val predict = c.state.value
+        shoot("03_predict_draw", SessionPhase.PREDICTING) { PredictScreen(predict, c) }
     }
 
     @Test
@@ -151,6 +154,7 @@ class AppScreenshotTest {
         onPlay = {}, onStopSound = {}, onRetest = {}, onHome = {},
     )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun TestScope.finishedRun(
         type: ExperimentType,
         sketch: () -> com.prayoglens.contracts.SketchPrediction?,

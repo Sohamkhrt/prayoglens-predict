@@ -86,7 +86,7 @@ class DemoReplayCaptureSource(
         while (true) {
             val done = skip.get() || elapsed >= durationSec
             if (done) elapsed = durationSec
-            if (detector != null && audio != null) {
+            if (detector != null) {
                 val target = minOf(audio.samples.size, (elapsed * audio.sampleRate).toInt())
                 if (target > audioPos) {
                     impacts += detector.process(audio.samples, audioPos, target - audioPos)

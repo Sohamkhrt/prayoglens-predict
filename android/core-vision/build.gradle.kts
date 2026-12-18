@@ -28,6 +28,10 @@ kotlin {
 dependencies {
     api(project(":core-physics"))
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
+    implementation(libs.qnn.litert.delegate)
+    implementation(libs.androidx.camera.core)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
