@@ -1,0 +1,677 @@
+package com.prayoglens.predict.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.prayoglens.contracts.ExperimentType
+import com.prayoglens.contracts.MassProbeAnswer
+import com.prayoglens.contracts.SessionPhase
+import com.prayoglens.predict.camera.CameraSession
+import com.prayoglens.predict.capture.CaptureSnapshot
+import com.prayoglens.predict.sensors.Horizon
+import com.prayoglens.predict.sensors.ImuHorizonStabilizer
+import com.prayoglens.predict.session.SessionController
+import com.prayoglens.predict.session.SessionUiState
+import com.prayoglens.predict.session.SessionViewModel
+import com.prayoglens.predict.sketch.SketchMath
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val LIVE_PERMISSIONS = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+
+/** Live phases in which the camera feed is shown (and bound). */
+private val CAMERA_PHASES = setOf(
+    SessionPhase.CALIBRATING, SessionPhase.PREDICTING, SessionPhase.CAPTURING, SessionPhase.RELEASING_VISION,
+)
+
+@Composable
+fun SessionApp(vm: SessionViewModel) {
+    val c = vm.controller
+    val state by c.state.collectAsStateWithLifecycle()
+    val playing by vm.playing.collectAsStateWithLifecycle()
+    val frozen by vm.camera.frozenFrame.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val stabilizer = remember { ImuHorizonStabilizer(context) }
+    DisposableEffect(stabilizer) {
+        stabilizer.start()
+        onDispose { stabilizer.stop() }
+    }
+    val horizon by stabilizer.horizon.collectAsStateWithLifecycle()
+
+    // Horizon at the moment vision was released: keeps the frozen-frame overlay gravity-aligned.
+    var releaseHorizon by remember { mutableStateOf(Horizon.LEVEL) }
+    LaunchedEffect(state.phase) {
+        if (state.phase == SessionPhase.RELEASING_VISION) releaseHorizon = horizon
+        if (state.phase == SessionPhase.IDLE) vm.camera.clearFrozenFrame()
+    }
+
+    BackHandler(enabled = state.phase != SessionPhase.IDLE) {
+        vm.stopSound()
+        c.abort()
+    }
+
+    val live = !state.demoMode
+    Surface(color = LabColors.Background, modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            if (live && state.phase in CAMERA_PHASES) {
+                CameraBackdrop(vm.camera, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(LabColors.Background.copy(alpha = 0.35f)))
+            }
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                PhaseHeader(state.phase)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (state.phase) {
+                        SessionPhase.IDLE -> HomeScreen(state, c)
+                        SessionPhase.CALIBRATING -> CalibrateScreen(state, horizon, stabilizer.mode, c)
+                        SessionPhase.PREDICTING -> PredictScreen(state, c)
+                        SessionPhase.CAPTURING -> CaptureScreen(state, c)
+                        SessionPhase.RELEASING_VISION -> WorkingScreen("Closing the camera to free memory for reasoning…")
+                        SessionPhase.REASONING_SLM -> WorkingScreen("Working out what nature did…")
+                        SessionPhase.COACHING -> CoachingScreen(
+                            state = state,
+                            frozen = frozen,
+                            rotationDeg = if (frozen != null) releaseHorizon.overlayRotationDeg else 0f,
+                            playing = playing,
+                            onPlay = vm::playDifference,
+                            onStopSound = vm::stopSound,
+                            onRetest = { vm.stopSound(); c.retest() },
+                            onHome = { vm.stopSound(); c.abort() },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhaseHeader(phase: SessionPhase) {
+    val (step, label) = when (phase) {
+        SessionPhase.IDLE -> null to "PrayogLens Predict"
+        SessionPhase.CALIBRATING -> 1 to "Set up"
+        SessionPhase.PREDICTING -> 2 to "Predict"
+        SessionPhase.CAPTURING -> 3 to "Observe"
+        SessionPhase.RELEASING_VISION, SessionPhase.REASONING_SLM -> 4 to "Explain"
+        SessionPhase.COACHING -> 4 to "Explain"
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.headlineMedium,
+            color = LabColors.Text,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (step != null) {
+            Text(
+                text = "Step $step of 4",
+                style = LabType.telemetry,
+                color = LabColors.TextMuted,
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ IDLE
+
+@Composable
+private fun HomeScreen(state: SessionUiState, c: SessionController) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) c.begin()
+    }
+    var permissionNote by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            "Your Intuition vs. Nature",
+            style = MaterialTheme.typography.titleLarge,
+            color = LabColors.Prediction,
+        )
+        Text(
+            "Predict what will happen, watch it happen, then explore the gap. Every guess teaches something.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = LabColors.TextMuted,
+        )
+
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExperimentCard(
+                title = "Ball bounce",
+                detail = "Drop a 40 mm ping-pong ball. How high does each bounce get?",
+                selected = state.experimentType == ExperimentType.BALL_BOUNCE,
+                onSelect = { c.selectExperiment(ExperimentType.BALL_BOUNCE) },
+            )
+            ExperimentCard(
+                title = "Pendulum swing",
+                detail = "Swing an ID card on a lanyard. How do the swings shrink?",
+                selected = state.experimentType == ExperimentType.DAMPED_PENDULUM,
+                onSelect = { c.selectExperiment(ExperimentType.DAMPED_PENDULUM) },
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clipCard()
+                .toggleable(value = state.demoMode, role = Role.Switch, onValueChange = c::setDemoMode)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Demo Replay Mode", style = MaterialTheme.typography.titleMedium, color = LabColors.Text)
+                Text(
+                    "Replays a recorded run through the same pipeline. No ball needed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LabColors.TextMuted,
+                )
+            }
+            Switch(checked = state.demoMode, onCheckedChange = null)
+        }
+
+        (state.notice ?: permissionNote)?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = LabColors.Warning,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+
+        PrimaryButton(text = if (state.demoMode) "Start demo" else "Start experiment") {
+            if (state.demoMode) {
+                c.begin()
+            } else {
+                val missing = LIVE_PERMISSIONS.filter {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isEmpty()) {
+                    c.begin()
+                } else {
+                    permissionNote = "Live runs use the camera to show the experiment and the microphone to time bounces."
+                    launcher.launch(missing.toTypedArray())
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ExperimentCard(title: String, detail: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .clipCard(highlight = selected)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = LabColors.Text)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ CALIBRATING
+
+@Composable
+private fun CalibrateScreen(
+    state: SessionUiState,
+    horizon: Horizon,
+    mode: ImuHorizonStabilizer.Mode,
+    c: SessionController,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (state.demoMode) {
+            val cal = state.calibration
+            InfoCard(
+                title = "Calibrated from the recording",
+                body = if (cal != null) {
+                    "Scale locked from the ${cal.referenceObjectMm.roundToInt()} mm reference object: " +
+                        "${cal.pxPerMeter.roundToInt()} pixels per metre."
+                } else {
+                    "Scale comes from the recording."
+                },
+            )
+        } else {
+            Text(
+                if (state.experimentType == ExperimentType.BALL_BOUNCE) {
+                    "Hold the phone upright with the whole drop and the floor in view. The microphone times each bounce."
+                } else {
+                    "Hold the phone upright with the pivot and the whole swing in view."
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = LabColors.Text,
+            )
+        }
+
+        TiltIndicator(horizon, available = mode != ImuHorizonStabilizer.Mode.UNAVAILABLE)
+
+        val levelOk = state.demoMode || !horizon.isTilted || mode == ImuHorizonStabilizer.Mode.UNAVAILABLE
+        PrimaryButton(
+            text = if (levelOk) "Looks good — predict next" else "Straighten the phone to continue",
+            enabled = levelOk,
+            onClick = c::confirmCalibration,
+        )
+        SecondaryButton("Back to start", onClick = c::abort)
+    }
+}
+
+/** Bubble-level style horizon line plus a plain-language tilt readout (±12° limit). */
+@Composable
+private fun TiltIndicator(horizon: Horizon, available: Boolean) {
+    val tilted = horizon.isTilted
+    val text = when {
+        !available -> "Tilt sensor not found on this phone. Line the camera up by eye."
+        tilted -> "Tilted ${abs(horizon.rollDeg).roundToInt()}° sideways, ${abs(horizon.pitchDeg).roundToInt()}° forward/back. Aim for under ${Horizon.TILT_LIMIT_DEG.roundToInt()}°."
+        else -> "Level. Gravity lines up with the screen."
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipCard()
+            .padding(12.dp)
+            .semantics(mergeDescendants = true) {
+                stateDescription = if (tilted) "Tilted" else "Level"
+                liveRegion = LiveRegionMode.Polite
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val color = if (tilted) LabColors.Warning else LabColors.Measured
+        Canvas(Modifier.size(56.dp)) {
+            drawCircle(LabColors.Grid, radius = size.minDimension / 2f)
+            rotate(horizon.overlayRotationDeg) {
+                drawLine(
+                    color,
+                    Offset(size.width * 0.1f, size.height / 2f),
+                    Offset(size.width * 0.9f, size.height / 2f),
+                    strokeWidth = 4.dp.toPx(),
+                )
+            }
+            // Pitch shown as a bubble sliding up/down.
+            val dy = (horizon.pitchDeg / 45f).coerceIn(-1f, 1f) * size.height * 0.35f
+            drawCircle(color, radius = 5.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f + dy))
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = if (tilted) LabColors.Warning else LabColors.Text)
+    }
+}
+
+// ------------------------------------------------------------------ PREDICTING
+
+@Composable
+private fun PredictScreen(state: SessionUiState, c: SessionController) {
+    val type = state.experimentType
+    var mode by remember { mutableStateOf(PredictMode.DRAW_CURVE) }
+    var keep by remember { mutableFloatStateOf(0.6f) }
+    val bounce = type == ExperimentType.BALL_BOUNCE
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            if (bounce) "Before you let go: how will the bounces change over time?" else "Before you let go: how will the swings change over time?",
+            style = MaterialTheme.typography.bodyLarge,
+            color = LabColors.Text,
+        )
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = mode == PredictMode.DRAW_CURVE,
+                onClick = { mode = PredictMode.DRAW_CURVE; c.updateSketch(null) },
+                label = { Text("Draw the curve") },
+                modifier = Modifier.semantics { contentDescription = "Draw the curve mode" },
+            )
+            FilterChip(
+                selected = mode == PredictMode.TAP_PEAKS,
+                onClick = { mode = PredictMode.TAP_PEAKS; c.updateSketch(null) },
+                label = { Text(if (bounce) "Tap bounce heights" else "Tap swing sizes") },
+            )
+        }
+
+        PredictCanvasOverlay(
+            type = type,
+            mode = mode,
+            sketch = state.sketch,
+            onSketch = c::updateSketch,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.1f)
+                .clipCard()
+                .background(LabColors.Background.copy(alpha = if (state.demoMode) 1f else 0.25f)),
+        )
+
+        // Accessible alternative to drawing: one slider sets a geometric prediction.
+        Column(Modifier.fillMaxWidth().clipCard().padding(12.dp)) {
+            val pct = (keep * 100).roundToInt()
+            Text(
+                if (bounce) "Or choose: each bounce reaches $pct% of the one before" else "Or choose: each swing keeps $pct% of the one before",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LabColors.Text,
+            )
+            Slider(
+                value = keep,
+                onValueChange = { keep = it },
+                valueRange = 0.1f..1f,
+                modifier = Modifier.semantics { contentDescription = "Predicted percent kept each time" },
+            )
+            OutlinedButton(
+                onClick = { c.updateSketch(SketchMath.fromKeepFraction(keep, type)) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Use $pct%") }
+        }
+
+        MassProbe(state.massProbe, bounce, c::answerMassProbe)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondaryButton("Clear", Modifier.weight(1f)) { c.updateSketch(null) }
+            PrimaryButton(
+                text = if (state.demoMode) "Play the run" else "Release & capture",
+                enabled = state.sketch != null,
+                modifier = Modifier.weight(2f),
+                onClick = c::startCapture,
+            )
+        }
+        if (state.sketch == null) {
+            Text(
+                "Draw, tap or choose a prediction first. Any guess counts.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LabColors.TextMuted,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun MassProbe(answer: MassProbeAnswer?, bounce: Boolean, onAnswer: (MassProbeAnswer?) -> Unit) {
+    Column(Modifier.fillMaxWidth().clipCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            if (bounce) "Quick check: a ball twice as heavy would fall…" else "Quick check: a bob twice as heavy would swing…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = LabColors.Text,
+        )
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                MassProbeAnswer.HEAVIER_FASTER to "Faster",
+                MassProbeAnswer.SAME to "Same",
+                MassProbeAnswer.HEAVIER_SLOWER to "Slower",
+            ).forEach { (value, label) ->
+                FilterChip(
+                    selected = answer == value,
+                    onClick = { onAnswer(if (answer == value) null else value) },
+                    label = { Text(label) },
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ CAPTURING
+
+@Composable
+private fun CaptureScreen(state: SessionUiState, c: SessionController) {
+    val snap = state.capture
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (state.demoMode && snap != null) {
+            CaptureReplayView(
+                type = state.experimentType,
+                snapshot = snap,
+                modifier = Modifier.fillMaxWidth().weight(1f).clipCard(),
+            )
+        } else {
+            Text(
+                if (state.experimentType == ExperimentType.BALL_BOUNCE) "Let go of the ball now. Listening for bounces…" else "Let go now.",
+                style = MaterialTheme.typography.titleLarge,
+                color = LabColors.Text,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Spacer(Modifier.weight(1f))
+        }
+        snap?.let { Telemetry(it) }
+        snap?.durationSec?.let { total ->
+            LinearProgressIndicator(
+                progress = { (snap.elapsedSec / total).toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Replay progress" },
+            )
+        }
+        PrimaryButton(text = if (state.demoMode) "Skip to the end" else "Done — analyse", onClick = c::finishCaptureEarly)
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun Telemetry(snap: CaptureSnapshot) {
+    val dts = snap.impacts.map { it.timestampSec }.zipWithNext { a, b -> b - a }
+    val lines = buildList {
+        add(String.format(Locale.US, "t        %6.2f s", snap.elapsedSec))
+        if (snap.impacts.isNotEmpty() || snap.samples.isEmpty()) add("impacts  ${snap.impacts.size}")
+        if (dts.isNotEmpty()) add("Δt       " + dts.joinToString("  ") { String.format(Locale.US, "%.3f", it) })
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clipCard()
+            .padding(12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        lines.forEach { Text(it, style = LabType.telemetry) }
+    }
+}
+
+// ------------------------------------------------------------------ RELEASING / REASONING
+
+@Composable
+private fun WorkingScreen(message: String) {
+    Column(
+        Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator(color = LabColors.Measured)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = LabColors.Text,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+// ------------------------------------------------------------------ COACHING
+
+@Composable
+private fun CoachingScreen(
+    state: SessionUiState,
+    frozen: androidx.compose.ui.graphics.ImageBitmap?,
+    rotationDeg: Float,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onStopSound: () -> Unit,
+    onRetest: () -> Unit,
+    onHome: () -> Unit,
+) {
+    val result = state.result ?: return
+    val payload = state.payload
+    val impacts = if (result.experimentType == ExperimentType.BALL_BOUNCE) SketchMath.floorTouches(result.measuredCurvePoints) else emptyList()
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clipCard()) {
+            frozen?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    alpha = 0.45f,
+                )
+            }
+            ThreeCurveArOverlay(
+                type = result.experimentType,
+                prediction = SketchMath.displayCurve(state.sketch),
+                measured = result.measuredCurvePoints,
+                ideal = result.idealCurvePoints,
+                impactXs = impacts,
+                rotationDeg = rotationDeg,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        CurveLegend()
+
+        Button(
+            onClick = if (playing) onStopSound else onPlay,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = LabColors.Prediction, contentColor = LabColors.Background),
+        ) {
+            Text(if (playing) "Stop sound" else "Hear the Difference (headphones: left = you, right = nature)")
+        }
+
+        if (payload != null) {
+            Text(
+                payload.headline,
+                style = MaterialTheme.typography.titleLarge,
+                color = LabColors.Prediction,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(payload.observation, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+            payload.socraticQuestions.forEach { q ->
+                Text("•  $q", style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+            }
+            if (payload.facts.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().clipCard().padding(12.dp)) {
+                    payload.facts.forEach { f ->
+                        Text("${f.key.padEnd(18)} ${f.display}", style = LabType.telemetry)
+                    }
+                }
+            }
+            Text(
+                "Next: ${payload.nextStep}",
+                style = MaterialTheme.typography.bodyLarge,
+                color = LabColors.Measured,
+            )
+        }
+        result.measurementWarnings.forEach {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondaryButton("Home", Modifier.weight(1f), onClick = onHome)
+            PrimaryButton("Test again", Modifier.weight(2f), onClick = onRetest)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+// ------------------------------------------------------------------ shared bits
+
+@Composable
+private fun InfoCard(title: String, body: String) {
+    Column(Modifier.fillMaxWidth().clipCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = LabColors.Measured)
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+    }
+}
+
+@Composable
+private fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) { Text(text) }
+}
+
+@Composable
+private fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 56.dp)) { Text(text) }
+}
+
+private fun Modifier.clipCard(highlight: Boolean = false): Modifier = this
+    .background(LabColors.Surface.copy(alpha = 0.92f), RoundedCornerShape(14.dp))
+    .border(
+        width = if (highlight) 2.dp else 1.dp,
+        color = if (highlight) LabColors.Measured else LabColors.Grid,
+        shape = RoundedCornerShape(14.dp),
+    )
