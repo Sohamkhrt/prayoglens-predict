@@ -1,0 +1,22 @@
+{
+ "seed": 20261218,
+ "generator": "fixtures/generate_fixtures.py",
+ "files": {
+  "bounce_pingpong_tile.wav": {
+   "bytes": 278444,
+   "sha256": "1934f7abdf50fe2b427bb242a710a0e99a50366cc06bc6958c179bab8ab5e10d"
+  },
+  "bounce_pingpong_trajectory.json": {
+   "bytes": 15882,
+   "sha256": "51064afd4490d61d233971af09b8b5f4dd062fdc7a5dac0bea3d2237045f456a"
+  },
+  "pendulum_large_angle.json": {
+   "bytes": 52881,
+   "sha256": "a06d711ca21cbae749e5a9f4f6ea97f20098a78518c24209d54be3c6395514f0"
+  },
+  "pendulum_small_angle.json": {
+   "bytes": 52919,
+   "sha256": "b41993c006a21189dd9ac16ca86cb268267af0bf92ecd89eaebeccfa80e00d4f"
+  }
+ }
+}

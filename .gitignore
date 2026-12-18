@@ -1,0 +1,32 @@
+# Gradle / Android
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+android/.idea/
+android/.kotlin/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Node / web sandbox
+web-sandbox/node_modules/
+web-sandbox/dist/
+web-sandbox/test-results/
+web-sandbox/playwright-report/
+
+# Python
+__pycache__/
+*.pyc
+
+# Models (sideloaded, never committed)
+*.tflite
+*.task
+*.litertlm
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.claude/settings.local.json
