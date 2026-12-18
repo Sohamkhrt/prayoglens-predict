@@ -1,6 +1,9 @@
 package com.prayoglens.predict.session
 
 import android.app.Application
+import android.net.Uri
+import android.util.Log
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.prayoglens.audio.CurveSonifier
@@ -11,7 +14,17 @@ import com.prayoglens.contracts.SessionPhase
 import com.prayoglens.predict.camera.CameraSession
 import com.prayoglens.predict.capture.CaptureSourceFactoryImpl
 import com.prayoglens.predict.capture.DemoFixtures
-import com.prayoglens.predict.capture.VisionGate
+import com.prayoglens.predict.handoff.AndroidThermalGate
+import com.prayoglens.predict.handoff.LogcatCoachTelemetry
+import com.prayoglens.predict.handoff.PhaseHandoffCoordinator
+import com.prayoglens.predict.report.LabReportData
+import com.prayoglens.predict.report.LabReportPdfExporter
+import com.prayoglens.predict.voice.OfflineVoiceController
+import com.prayoglens.predict.voice.SpeakResult
+import com.prayoglens.slm.CoachLanguage
+import com.prayoglens.slm.GuardedCoach
+import com.prayoglens.slm.LiteRtLmEngine
+import com.prayoglens.slm.ModelLocator
 import com.prayoglens.predict.sketch.SketchMath
 import com.prayoglens.predict.vision.LiveVision
 import com.prayoglens.predict.vision.TrackerFactory
@@ -50,18 +63,95 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val fixtures = DemoFixtures { name -> app.assets.open(name) }
     private val liveAudio = LiveAudioCaptureEngine(app)
 
-    /** RELEASING_VISION: unbind the camera (stops frames), then free the tracker and its model. */
-    private val visionGate = VisionGate {
-        camera.releaseVision()
-        vision.closeAndRelease()
-    }
+    /**
+     * The on-device model is used only if a `.litertlm` file was sideloaded into
+     * `/Android/data/<package>/files/models/`; otherwise the grounded template coach answers and
+     * says so in its badge.
+     */
+    private val coach = GuardedCoach(
+        model = ModelLocator.find(app.getExternalFilesDir("models"))?.let { LiteRtLmEngine(it, app.cacheDir.path) },
+        thermal = AndroidThermalGate(app),
+        telemetry = LogcatCoachTelemetry(),
+    )
+
+    /** Two-phase memory handoff: camera + tracker are released before the model may run. */
+    val handoff = PhaseHandoffCoordinator(
+        unbindCamera = { camera.releaseVision() },
+        closeTracker = { vision.closeAndRelease() },
+        coach = coach,
+        report = { Log.i("PrayogHandoff", "${it.step} rssKb=${it.rssKb}") },
+    )
 
     val controller = SessionController(
         scope = viewModelScope,
         sources = CaptureSourceFactoryImpl(fixtures, vision) { liveAudio.impacts() },
-        visionGate = visionGate,
+        visionGate = handoff,
         computeDispatcher = Dispatchers.Default,
+        coachGateway = handoff,
     )
+
+    // ---- voice
+
+    private val voice = OfflineVoiceController(app)
+    val speaking: StateFlow<Boolean> = voice.speaking
+    private val _coachNote = MutableStateFlow<String?>(null)
+    /** Shame-free note when a voice pack is missing or a report failed; the text path always works. */
+    val coachNote: StateFlow<String?> = _coachNote.asStateFlow()
+    private val _answer = MutableStateFlow("")
+    /** The student's spoken or typed reply to the coach's questions. */
+    val answer: StateFlow<String> = _answer.asStateFlow()
+
+    fun speakCoach() {
+        val reply = controller.state.value.coachReply ?: return
+        _coachNote.value = null
+        voice.speak(reply.text, reply.language) { r -> if (r is SpeakResult.Unavailable) _coachNote.value = r.reason }
+    }
+
+    fun stopSpeaking() = voice.stopSpeaking()
+
+    fun listenForAnswer() {
+        _coachNote.value = null
+        voice.listen(
+            controller.state.value.language,
+            onPartial = { _answer.value = it },
+            onResult = { _answer.value = it },
+            onUnavailable = { _coachNote.value = it },
+        )
+    }
+
+    fun setAnswer(text: String) { _answer.value = text }
+
+    fun setLanguage(language: CoachLanguage) {
+        voice.stopSpeaking()
+        controller.setLanguage(language)
+    }
+
+    // ---- lab report
+
+    /** Writes the PDF off the main thread and hands back a shareable content Uri (no network involved). */
+    fun exportReport(onReady: (Uri) -> Unit) {
+        val s = controller.state.value
+        val result = s.result ?: return
+        viewModelScope.launch {
+            val uri = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dir = (getApplication<Application>().getExternalFilesDir("reports") ?: java.io.File(getApplication<Application>().cacheDir, "reports"))
+                    val data = LabReportData(
+                        result = result,
+                        sketch = s.sketch,
+                        payload = s.payload,
+                        coachText = s.coachReply?.text,
+                        calibration = s.calibration,
+                        demoMode = s.demoMode,
+                        dateText = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date()),
+                    )
+                    val file = LabReportPdfExporter().export(data, dir)
+                    FileProvider.getUriForFile(getApplication(), "${getApplication<Application>().packageName}.fileprovider", file)
+                }
+            }
+            uri.onSuccess(onReady).onFailure { _coachNote.value = "The report couldn't be saved (${it.message}). Try again." }
+        }
+    }
 
     init {
         // Live runs: a fresh calibrator + tracker each time the session enters CALIBRATING; release on exit.
@@ -121,10 +211,15 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     fun stopSound() {
         player.stop()
         _playing.value = false
+        voice.stopSpeaking()
+        _answer.value = ""
+        _coachNote.value = null
     }
 
     override fun onCleared() {
         player.release()
+        voice.shutdown()
+        handoff.onEnd()
         camera.shutdown()
         vision.closeAndRelease()
         super.onCleared()

@@ -28,6 +28,7 @@ kotlin {
 dependencies {
     api(project(":core-physics"))
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.litertlm.android)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

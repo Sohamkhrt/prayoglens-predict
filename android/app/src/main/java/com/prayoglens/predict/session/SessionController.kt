@@ -10,6 +10,8 @@ import com.prayoglens.contracts.SocraticPromptPayload
 import com.prayoglens.predict.capture.CaptureSnapshot
 import com.prayoglens.predict.capture.CaptureSource
 import com.prayoglens.predict.capture.VisionGate
+import com.prayoglens.slm.CoachLanguage
+import com.prayoglens.slm.CoachReply
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +33,9 @@ data class SessionUiState(
     val capture: CaptureSnapshot? = null,
     val result: PhysicsResult? = null,
     val payload: SocraticPromptPayload? = null,
+    /** Verified coaching words (model or template) with the honest mode badge. */
+    val coachReply: CoachReply? = null,
+    val language: CoachLanguage = CoachLanguage.ENGLISH,
     /** Shame-free, actionable note shown on the home screen after an aborted run. */
     val notice: String? = null,
 )
@@ -54,6 +59,7 @@ class SessionController(
     private val visionGate: VisionGate,
     private val pipeline: PhysicsPipeline = PhysicsPipeline(),
     private val computeDispatcher: CoroutineDispatcher,
+    private val coachGateway: CoachGateway = TemplateCoachGateway(),
 ) {
     private val _state = MutableStateFlow(SessionUiState())
     val state: StateFlow<SessionUiState> = _state.asStateFlow()
@@ -86,7 +92,7 @@ class SessionController(
         source = created
         moveTo(SessionPhase.CALIBRATING)
         _state.update {
-            it.copy(calibration = created.calibration, sketch = null, massProbe = null, capture = null, result = null, payload = null, notice = null)
+            it.copy(calibration = created.calibration, sketch = null, massProbe = null, capture = null, result = null, payload = null, coachReply = null, notice = null)
         }
     }
 
@@ -137,6 +143,8 @@ class SessionController(
                 val s = _state.value
                 val analysis = withContext(computeDispatcher) { pipeline.analyze(rec, s.sketch, s.massProbe) }
                 _state.update { it.copy(result = analysis.result, payload = analysis.payload) }
+                val reply = coachGateway.coach(analysis.payload, s.language)
+                _state.update { it.copy(coachReply = reply) }
 
                 moveTo(SessionPhase.COACHING)
             } catch (e: CancellationException) {
@@ -145,6 +153,19 @@ class SessionController(
                 failToIdle("Live timing needs microphone access. Allow it in Settings, or switch on Demo Replay to explore now.")
             } catch (e: Exception) {
                 failToIdle("The capture stopped early (${e.message ?: e::class.simpleName}). Let's set up and try again, or use Demo Replay.")
+            }
+        }
+    }
+
+    /** English or Hindi. While coaching, the same grounded facts are re-coached in the new language. */
+    fun setLanguage(language: CoachLanguage) {
+        if (_state.value.language == language) return
+        _state.update { it.copy(language = language) }
+        val payload = _state.value.payload
+        if (phase == SessionPhase.COACHING && payload != null) {
+            scope.launch {
+                val reply = coachGateway.coach(payload, language)
+                _state.update { if (it.language == language) it.copy(coachReply = reply) else it }
             }
         }
     }
@@ -158,10 +179,11 @@ class SessionController(
     fun retest() {
         val s = _state.value
         val created = checkNotNull(sources.create(s.experimentType, s.demoMode)) { "Source vanished" }
+        coachGateway.onRetest()
         moveTo(SessionPhase.CALIBRATING)
         source = created
         _state.update {
-            it.copy(calibration = created.calibration, sketch = null, massProbe = null, capture = null, result = null, payload = null)
+            it.copy(calibration = created.calibration, sketch = null, massProbe = null, capture = null, result = null, payload = null, coachReply = null)
         }
     }
 
@@ -171,8 +193,9 @@ class SessionController(
         runJob?.cancel()
         runJob = null
         source = null
+        coachGateway.onEnd()
         moveTo(SessionPhase.IDLE)
-        _state.update { SessionUiState(experimentType = it.experimentType, demoMode = it.demoMode) }
+        _state.update { SessionUiState(experimentType = it.experimentType, demoMode = it.demoMode, language = it.language) }
     }
 
     private val phase: SessionPhase get() = _state.value.phase
@@ -180,8 +203,9 @@ class SessionController(
     private fun failToIdle(message: String) {
         source = null
         runJob = null
+        coachGateway.onEnd()
         moveTo(SessionPhase.IDLE)
-        _state.update { SessionUiState(experimentType = it.experimentType, demoMode = it.demoMode, notice = message) }
+        _state.update { SessionUiState(experimentType = it.experimentType, demoMode = it.demoMode, language = it.language, notice = message) }
     }
 
     private fun moveTo(next: SessionPhase) {

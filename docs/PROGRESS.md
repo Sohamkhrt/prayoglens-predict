@@ -336,6 +336,32 @@ Other changed files:
 - Preview/analysis aspect: the tap and overlay mapping assume both use the default 4:3 output.
 - Still no `.tflite` model, so live runs use `CV_FALLBACK`.
 
-### Next: Part 5
+## Part 5 — `:core-slm`: coach, guardrail, voice, PDF report, phase handoff ✅ (2026-12-18)
+
+### What a run does now
+After analysis the session releases vision (unbind CameraX → close tracker → GC hint → log Phase A RSS), then the coach runs, then Phase B RSS is logged. The coach is the on-device `.litertlm` model when one is sideloaded and the phone is not thermally critical; otherwise the grounded template coach answers instantly. Every model reply passes `NumericHallucinationGuardrail` before the student (or TTS) sees it; a failure is logged to telemetry and replaced by the verified template. The Coaching screen shows an honest mode badge, EN/हि chips, speak / listen / typed answer, and "Save lab report (PDF) to share".
+
+### Files
+- `:core-slm` (new, `com.prayoglens.slm`): `CoachTypes`, `SlmEngine` (+ `ThermalGate`, `CoachTelemetry`), `NumericHallucinationGuardrail`, `GroundedDeterministicCoach` (EN + HI), `SlmPromptBuilder`, `ModelLocator`, `GuardedCoach`, `LiteRtLmEngine`.
+- `:app`: `handoff/PhaseHandoffCoordinator`, `handoff/AndroidCoachHooks`, `voice/OfflineVoiceController`, `report/LabReportData`, `report/LabReportPdfExporter`, `session/CoachGateway`; edited `SessionController`, `SessionViewModel`, `SessionScreens`, `AndroidManifest` (FileProvider), `res/xml/file_paths.xml`.
+- Build: `gradle/libs.versions.toml`, `core-slm/build.gradle.kts`, `app/build.gradle.kts`.
+
+### Tests
+- `:core-slm`: 45 (34 guardrail incl. EN/HI template self-consistency, 11 GuardedCoach/prompt/locator).
+- `:app`: 21 new (handoff order, vision-before-model, kv-cache reset on Retest, hallucination fallback, Hindi re-coach, RSS reader, voice planner, residual maths, report layout/pixels).
+- Full gate `:core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug assembleDebug`: exit 0, 240 test cases, 0 failures. Debug APK 96.6 MB.
+
+### Decisions
+- Guardrail tolerance is ±2% (CLAUDE.md) rather than the blueprint's 2.5%: stricter, satisfies both.
+- Kotlin bumped 2.2.21 → 2.4.0: every LiteRT-LM release carries Kotlin 2.4 metadata.
+- LiteRT-LM pinned to 0.19.1: 0.20+ pull LiteRT 2.x, which removed `Delegate`/the gpu package that `:core-vision` uses. 0.19.1 keeps LiteRT 1.4.2. Streaming API there is `sendMessageAsync`.
+- Guava added to `:app` (ListenableFuture no longer arrives transitively).
+- Sideload path: `/Android/data/<package>/files/models/*.litertlm` (≥ 50 MB).
+- Report PDF: Robolectric has no `PdfDocument`, so tests draw the page onto a bitmap canvas (layout, margins, curve colours); only the thin file-writing wrapper is untested here.
+
+### Not verified (needs a device)
+`LiteRtLmEngine` with a real model (load time, tokens/s), TTS/STT offline packs, thermal status, the `%PDF` file and share sheet, and real Phase A/B RSS numbers.
+
+### Next: Part 6
 
 
