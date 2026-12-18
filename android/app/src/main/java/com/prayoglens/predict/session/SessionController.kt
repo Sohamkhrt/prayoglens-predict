@@ -90,8 +90,21 @@ class SessionController(
         }
     }
 
-    /** CALIBRATING → PREDICTING (the UI only offers this once the phone is level). */
-    fun confirmCalibration() = moveTo(SessionPhase.PREDICTING)
+    /** Live runs: the camera's in-plane calibration locked (only accepted while CALIBRATING). */
+    fun lockCalibration(lock: CalibrationLock) {
+        if (phase != SessionPhase.CALIBRATING) return
+        _state.update { it.copy(calibration = lock) }
+    }
+
+    /**
+     * CALIBRATING → PREDICTING (the UI only offers this once the phone is level). A live pendulum
+     * also needs the badge lock: without scale and pivot there is nothing to measure.
+     */
+    fun confirmCalibration() {
+        val s = _state.value
+        if (!s.demoMode && s.experimentType == ExperimentType.DAMPED_PENDULUM && s.calibration == null) return
+        moveTo(SessionPhase.PREDICTING)
+    }
 
     fun updateSketch(sketch: SketchPrediction?) {
         if (phase != SessionPhase.PREDICTING) return
@@ -180,7 +193,7 @@ class SessionController(
 
     private fun unavailableNotice(type: ExperimentType): String = when (type) {
         ExperimentType.DAMPED_PENDULUM ->
-            "Live pendulum runs need the camera tracker, which isn't in this build yet. Switch on Demo Replay to try it now."
+            "Live pendulum runs need the camera, which isn't available here. Switch on Demo Replay to try it now."
         ExperimentType.BALL_BOUNCE ->
             "Live bounce timing isn't available on this device. Switch on Demo Replay to try it now."
     }

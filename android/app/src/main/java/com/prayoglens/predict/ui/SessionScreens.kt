@@ -51,7 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +80,9 @@ import com.prayoglens.predict.session.SessionController
 import com.prayoglens.predict.session.SessionUiState
 import com.prayoglens.predict.session.SessionViewModel
 import com.prayoglens.predict.sketch.SketchMath
+import com.prayoglens.predict.vision.FrameGeometry
+import com.prayoglens.predict.vision.LiveVision
+import com.prayoglens.vision.InPlaneAutoCalibrator
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -101,6 +108,8 @@ fun SessionApp(vm: SessionViewModel) {
         onDispose { stabilizer.stop() }
     }
     val horizon by stabilizer.horizon.collectAsStateWithLifecycle()
+    val visionStatus by vm.vision.status.collectAsStateWithLifecycle()
+    LaunchedEffect(horizon.rollDeg) { vm.updateRoll(horizon.rollDeg) }
 
     // Horizon at the moment vision was released: keeps the frozen-frame overlay gravity-aligned.
     var releaseHorizon by remember { mutableStateOf(Horizon.LEVEL) }
@@ -115,20 +124,40 @@ fun SessionApp(vm: SessionViewModel) {
     }
 
     val live = !state.demoMode
+    // Pendulum Setup: a tap anywhere the controls don't use marks the pivot on the preview.
+    val pivotTapActive = live && state.phase == SessionPhase.CALIBRATING &&
+        state.experimentType == ExperimentType.DAMPED_PENDULUM && visionStatus.imageWidthPx > 0
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
     Surface(color = LabColors.Background, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { rootSize = it }
+                .pointerInput(pivotTapActive, visionStatus.imageWidthPx, visionStatus.imageHeightPx) {
+                    if (!pivotTapActive) return@pointerInput
+                    detectTapGestures { tap ->
+                        val map = FrameGeometry.PreviewMapping(
+                            rootSize.width.toFloat(), rootSize.height.toFloat(),
+                            visionStatus.imageWidthPx, visionStatus.imageHeightPx,
+                        )
+                        val (x, y) = map.toImage(tap.x, tap.y)
+                        vm.setPivot(x, y)
+                    }
+                },
+        ) {
             if (live && state.phase in CAMERA_PHASES) {
                 CameraBackdrop(vm.camera, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(LabColors.Background.copy(alpha = 0.35f)))
+                VisionOverlay(visionStatus, Modifier.fillMaxSize())
             }
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 PhaseHeader(state.phase)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (state.phase) {
                         SessionPhase.IDLE -> HomeScreen(state, c)
-                        SessionPhase.CALIBRATING -> CalibrateScreen(state, horizon, stabilizer.mode, c)
+                        SessionPhase.CALIBRATING -> CalibrateScreen(state, horizon, stabilizer.mode, c, visionStatus)
                         SessionPhase.PREDICTING -> PredictScreen(state, c)
-                        SessionPhase.CAPTURING -> CaptureScreen(state, c)
+                        SessionPhase.CAPTURING -> CaptureScreen(state, c, visionStatus)
                         SessionPhase.RELEASING_VISION -> WorkingScreen("Closing the camera to free memory for reasoning…")
                         SessionPhase.REASONING_SLM -> WorkingScreen("Working out what nature did…")
                         SessionPhase.COACHING -> CoachingScreen(
@@ -293,6 +322,7 @@ internal fun CalibrateScreen(
     horizon: Horizon,
     mode: ImuHorizonStabilizer.Mode,
     c: SessionController,
+    vision: LiveVision.Status = LiveVision.Status(),
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -312,21 +342,31 @@ internal fun CalibrateScreen(
         } else {
             Text(
                 if (state.experimentType == ExperimentType.BALL_BOUNCE) {
-                    "Hold the phone upright with the whole drop and the floor in view. The microphone times each bounce."
+                    "Hold the phone upright with the whole drop and the floor in view. The microphone times each bounce; " +
+                        "the camera measures the 40 mm ball to find the scale."
                 } else {
-                    "Hold the phone upright with the pivot and the whole swing in view."
+                    "Hold the phone upright with the pivot and the whole swing in view. Hold the badge still, facing the camera."
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = LabColors.Text,
             )
+            VisionCalibrationCard(state, vision)
         }
 
         TiltIndicator(horizon, available = mode != ImuHorizonStabilizer.Mode.UNAVAILABLE)
 
         val levelOk = state.demoMode || !horizon.isTilted || mode == ImuHorizonStabilizer.Mode.UNAVAILABLE
+        val needsLock = !state.demoMode && state.experimentType == ExperimentType.DAMPED_PENDULUM
+        val locked = state.calibration != null
+        val audioOnly = !state.demoMode && state.experimentType == ExperimentType.BALL_BOUNCE && !locked
         PrimaryButton(
-            text = if (levelOk) "Looks good — predict next" else "Straighten the phone to continue",
-            enabled = levelOk,
+            text = when {
+                !levelOk -> "Straighten the phone to continue"
+                needsLock && !locked -> "Measuring the badge…"
+                audioOnly -> "Continue with bounce timing only"
+                else -> "Looks good — predict next"
+            },
+            enabled = levelOk && (!needsLock || locked),
             onClick = c::confirmCalibration,
         )
         SecondaryButton("Back to start", onClick = c::abort)
@@ -486,7 +526,7 @@ private fun MassProbe(answer: MassProbeAnswer?, bounce: Boolean, onAnswer: (Mass
 // ------------------------------------------------------------------ CAPTURING
 
 @Composable
-internal fun CaptureScreen(state: SessionUiState, c: SessionController) {
+internal fun CaptureScreen(state: SessionUiState, c: SessionController, vision: LiveVision.Status = LiveVision.Status()) {
     val snap = state.capture
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -500,12 +540,17 @@ internal fun CaptureScreen(state: SessionUiState, c: SessionController) {
             )
         } else {
             Text(
-                if (state.experimentType == ExperimentType.BALL_BOUNCE) "Let go of the ball now. Listening for bounces…" else "Let go now.",
+                if (state.experimentType == ExperimentType.BALL_BOUNCE) {
+                    "Let go of the ball now. Listening for bounces…"
+                } else {
+                    "Let go now. Tap Done after a few swings."
+                },
                 style = MaterialTheme.typography.titleLarge,
                 color = LabColors.Text,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(Modifier.weight(1f))
+            if (vision.hudLine.isNotEmpty()) VisionHud(vision)
         }
         snap?.let { Telemetry(it) }
         snap?.durationSec?.let { total ->
@@ -526,6 +571,7 @@ private fun Telemetry(snap: CaptureSnapshot) {
         add(String.format(Locale.US, "t        %6.2f s", snap.elapsedSec))
         if (snap.impacts.isNotEmpty() || snap.samples.isEmpty()) add("impacts  ${snap.impacts.size}")
         if (dts.isNotEmpty()) add("Δt       " + dts.joinToString("  ") { String.format(Locale.US, "%.3f", it) })
+        if (snap.liveFrames > 0) add("frames   ${snap.liveFrames}")
     }
     Column(
         Modifier
@@ -536,6 +582,65 @@ private fun Telemetry(snap: CaptureSnapshot) {
     ) {
         lines.forEach { Text(it, style = LabType.telemetry) }
     }
+}
+
+/** Live Setup: what the camera calibration is doing, in plain words, with a progress bar. */
+@Composable
+private fun VisionCalibrationCard(state: SessionUiState, vision: LiveVision.Status) {
+    val lock = state.calibration
+    val progress = vision.progress
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clipCard(highlight = lock != null)
+            .padding(16.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when {
+            lock != null -> {
+                Text("Scale locked", style = MaterialTheme.typography.titleMedium, color = LabColors.Measured)
+                val pend = (progress as? InPlaneAutoCalibrator.Progress.Locked)?.pendulum
+                Text(
+                    "${lock.pxPerMeter.roundToInt()} pixels per metre from the ${lock.referenceObjectMm.roundToInt()} mm reference" +
+                        (pend?.let { String.format(Locale.US, ". Pendulum length %.2f m.", it.lengthM) } ?: "."),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = LabColors.Text,
+                )
+            }
+            vision.frames == 0 -> Text(
+                "Waiting for the camera…",
+                style = MaterialTheme.typography.bodyLarge,
+                color = LabColors.TextMuted,
+            )
+            progress is InPlaneAutoCalibrator.Progress.Collecting -> {
+                Text(progress.hint, style = MaterialTheme.typography.titleMedium, color = LabColors.Text)
+                LinearProgressIndicator(
+                    progress = { progress.fraction },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Calibration progress" },
+                )
+                if (state.experimentType == ExperimentType.DAMPED_PENDULUM && vision.pivot == null) {
+                    Text(
+                        "Tap the camera view where the lanyard is held.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = LabColors.Prediction,
+                    )
+                }
+            }
+        }
+        if (vision.hudLine.isNotEmpty()) VisionHud(vision)
+    }
+}
+
+/** HackTracker HUD line: which inference backend is running the tracker. */
+@Composable
+private fun VisionHud(vision: LiveVision.Status) {
+    Text(
+        "vision  ${vision.hudLine}",
+        style = LabType.telemetry,
+        color = LabColors.TextMuted,
+        modifier = Modifier.semantics { contentDescription = "Vision backend: ${vision.delegate?.hudLabel ?: vision.hudLine}" },
+    )
 }
 
 // ------------------------------------------------------------------ RELEASING / REASONING
