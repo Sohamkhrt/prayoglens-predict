@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.prayoglens.contracts.ExperimentType
@@ -30,6 +32,9 @@ import com.prayoglens.predict.ui.LabColors
 import com.prayoglens.predict.ui.LabTheme
 import com.prayoglens.predict.ui.PhaseHeader
 import com.prayoglens.predict.ui.PredictScreen
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.toList
@@ -42,9 +47,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import kotlin.math.abs
-import kotlin.math.cos
 
 /**
  * Renders the real session screens on the JVM (Robolectric native graphics) with state produced by
@@ -182,7 +184,11 @@ class AppScreenshotTest {
         shoot("09_profiling_hud", SessionPhase.COACHING) {
             Box(Modifier.fillMaxSize()) {
                 coaching(s)
-                com.prayoglens.predict.ui.HackTrackerHud(m, visible = true, onToggle = {}, modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd))
+                // Same placement as SessionScreens: below the phase header, right edge.
+                com.prayoglens.predict.ui.HackTrackerHud(
+                    m, visible = true, onToggle = {},
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(top = 56.dp, end = 8.dp),
+                )
             }
         }
     }

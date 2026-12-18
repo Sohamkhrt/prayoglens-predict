@@ -44,7 +44,7 @@ microphone timeline. The HUD's "Acoustic Δt sync" row shows the offset applied 
 | `:core-audio-dsp` | 35 |
 | `:core-vision` | 34 (× 2 variants) |
 | `:core-slm` | 45 |
-| `:app` | see `docs/PROGRESS.md` (latest Part) |
+| `:app` | 87 (Part 6 gate, 2026-12-18) |
 
 ## On-device stress run
 
