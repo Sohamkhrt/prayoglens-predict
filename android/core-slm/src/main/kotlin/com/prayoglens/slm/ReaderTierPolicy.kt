@@ -3,7 +3,7 @@ package com.prayoglens.slm
 import java.io.File
 
 /** What the phone has to give the reader right now. Megabytes. */
-data class DeviceMemory(val totalMb: Long, val availableMb: Long, val lowMemory: Boolean = false)
+data class ReaderMemory(val totalMb: Long, val availableMb: Long, val lowMemory: Boolean = false)
 
 data class ReaderChoice(val tier: ReaderTier, val file: File?, val reason: String)
 
@@ -36,7 +36,7 @@ object ReaderTierPolicy {
 
     fun isVlm(f: File) = f.name.contains("vlm", ignoreCase = true)
 
-    fun choose(dir: File?, mem: DeviceMemory): ReaderChoice {
+    fun choose(dir: File?, mem: ReaderMemory): ReaderChoice {
         val files = models(dir)
         val vlm = files.firstOrNull { isVlm(it) }
         val compact = files.firstOrNull { !isVlm(it) }
