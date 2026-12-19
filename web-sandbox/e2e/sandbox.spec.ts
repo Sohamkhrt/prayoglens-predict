@@ -192,6 +192,35 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`NCERT question gets a solver-checked animated explanation at ${width}px`, async ({ page }) => {
+    const { problems, external } = watch(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/question");
+    await expect(page.getByRole("heading", { name: "Solve a textbook question" })).toBeVisible();
+
+    await page.getByRole("button", { name: "NCERT: projectile range" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("35.3 m");
+    await expect(page.getByRole("img", { name: /Animated explanation of Projectile motion/ })).toBeVisible();
+    await expect(page.getByTestId("ncert-caption")).toContainText("Step");
+    await expect(page.getByRole("button", { name: "1× speed" })).toBeVisible();
+    await page.getByRole("button", { name: "1× speed" }).click();
+    await expect(page.getByRole("button", { name: "0.5× speed" })).toBeVisible();
+    await page.getByRole("slider", { name: "Scrub the animation" }).fill("0");
+    await expect(page.getByTestId("ncert-caption")).toContainText("Step 1 of");
+    await noHorizontalOverflow(page, `ncert ${width}px`);
+    await axe(page, `ncert ${width}px solved`);
+
+    // A blurry or ambiguous read asks for a retake instead of guessing.
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("A car is accelerating at some rate for a while and then it goes somewhere.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toHaveCount(0);
+    expect(problems).toEqual([]);
+    expect(external).toEqual([]);
+  });
+}
+
 test("a refresh keeps the prediction, the finished run and the sound setting", async ({ page }) => {
   const w = watch(page);
   await page.goto("/");

@@ -29,14 +29,56 @@ experiments only: a 40 mm ping-pong ball bouncing (restitution) and an ID-badge 
    grounded, shame-free Socratic payload. A small on-device language model may paraphrase it; every number it says is
    checked against the solver output (±2%) before text-to-speech, and on any mismatch the template text is used instead.
 
-### Scan a question
+### Scan a question (NCERT Class 9-12 and the two lab experiments)
 
-Photograph a ball-bounce or pendulum problem from a textbook (or type it in the web sandbox under **Solve a
-question**). On-device OCR (bundled ML Kit, no internet permission) reads it, and a deterministic parser picks out the
-values. The same physics code then draws a labelled diagram, animates the motion, and shows the worked answer and the
-"Intuition vs. Nature" explanation. Each answer is replayed through the lab solvers and must agree within 2%.
-Questions outside the two experiments, unclear photos and missing values each get an honest message, and every value
-can be edited. Screenshots: `docs/screenshots/21_scan_solved_bounce.png`, `22_scan_solved_pendulum.png`.
+Photograph a textbook question, or type it in the web sandbox under **Solve a question**. A *reader* turns the photo
+or text into a small structured spec (topic, given numbers in SI, what is asked, a confidence). Nothing the reader
+says is ever shown as an answer. The deterministic solver computes every number, checks it a second way, and a scene
+player draws and narrates it.
+
+- **Topics:** kinematics (SUVAT), free fall, projectiles, simple pendulum / SHM, work-energy-power, uniform circular
+  motion, mirrors and lenses, vector addition, plus the original ball-bounce and damped-pendulum lab questions.
+- **Readers, best first:** a multimodal on-device VLM (LiteRT-LM), OCR plus a compact on-device LLM, OCR plus the rule
+  reader. The phone picks the best one that fits its RAM (table below); every tier falls back to the next one.
+- **Solver bridge:** abstains below 0.5 confidence with a "retake the photo or crop the equation" prompt; numbers a VLM
+  claimed that differ from the solver by more than 2% are logged (`HackMetrics`, "Reader vs solver") and replaced by the
+  solver's value; if the solver's own independent check fails, no number is shown.
+- **Explanation:** a template always works. A model may paraphrase it, but every number must pass
+  `NumericHallucinationGuardrail` (±2%) against the solution, or the template is used. Scene captions and labels are
+  audited the same way.
+- **Animation:** a deterministic 2D scene (121 keyframes, force/velocity arrows, trajectory trail, step captions),
+  played by a Compose Canvas player on the phone (`withFrameNanos`: play/pause, scrub, 0.5×/1×, voice on/off) and by a
+  canvas player in the web sandbox. No video or diffusion model. The two platforms produce the same scene: a Kotlin
+  test writes `web-sandbox/src/data/ncert_golden.json` and the TypeScript port must reproduce it.
+- **Memory:** the reader model is loaded and closed before the animation starts, and vision is released first
+  (`PhaseHandoffCoordinator.beforeReaderModelLoad` / `afterReaderModelClosed` / `animationStarts`).
+
+| Phone RAM | Reader used | Notes |
+| --- | --- | --- |
+| under 3.5 GB (or low-memory flag) | OCR + rules | No model is ever loaded. |
+| 3.5 to 5.8 GB | OCR + compact LLM if one is installed and fits, else rules | |
+| 5.8 GB and up | VLM if installed and it fits, else compact LLM, else rules | |
+
+A model "fits" when `file size × 1.3 + 300 MB` is below the free RAM minus a 700 MB reserve. These are conservative
+estimates, not measurements.
+
+#### How to swap NCERT VLM weights
+
+No model ships in the app or the repository. To try one:
+
+1. Get a multimodal `.litertlm` model you are licensed to use (a small Gemma-3n-class or other LiteRT-LM vision
+   model) and put `vlm` in the file name, for example `ncert-vlm-q4.litertlm`. A text-only `.litertlm` without `vlm` in
+   the name is used as the compact reader.
+2. `adb push ncert-vlm-q4.litertlm /sdcard/Android/data/<package>/files/models/` (the package is shown in
+   `android/app/build.gradle.kts`). Files under 1 MB are ignored.
+3. Open **Scan a question**. The HUD row "Scan reader" shows which tier ran and why. To remove it, delete the file.
+4. The reader must answer with the JSON in `NcertPrompts` (topic, givens, unknowns, confidence). Unknown topics or
+   symbols are dropped with a warning and a low confidence leads to the retake prompt, so a weaker model costs
+   accuracy of *reading*, never accuracy of the answer.
+
+`LiteRtVlmEngine` is written against the LiteRT-LM 0.19.1 API (`Contents.of(ImageBytes, Text)`) and compiles, but
+**has not been run against a real model** (none exists in this build environment). Treat the VLM tier as untested on
+hardware until the device steps in `docs/BENCHMARKS.md` are done.
 
 ## Architecture: two-phase memory handoff
 

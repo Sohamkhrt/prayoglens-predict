@@ -627,3 +627,39 @@ Goal: turn the web sandbox from separate pages into one product, and apply the e
 - Install prompt and offline launch on a real phone, and the service worker update path on a second deploy.
 - The Android preference restore on a real device (only the logic is unit-tested).
 - Hover and animation feel was checked in headless Chromium screenshots only.
+
+
+## Part 9 addendum: NCERT scan-a-question with VLM tiering and animated explanation (2026-12-19)
+
+Branch: PR 8 work. Goal: read a photographed NCERT Class 9-12 question offline, solve it with the deterministic solver,
+and play a synced animated explanation. INTERNET stays out of the manifest (checked in the merged debug manifest).
+
+### What changed
+- **Contracts and solver** (`:core-physics`, `com.prayoglens.ncert`): `QuestionSolveRequest`, `ExtractedProblemSpec`,
+  `VerifiedSolution`, `AnimationSceneSpec`; `VlmJsonParser`; `NcertSolver` (9 topics, every one self-checked);
+  `NcertScenes`; `NcertSolverBridge` (abstain < 0.5, 2% disagreement, solver wins); `NcertTextExtractor` (rule reader).
+- **Readers** (`:core-slm`): `VisionQuestionEngine`, `LiteRtVlmEngine`, `CompactLlmQuestionEngine`,
+  `RulesQuestionEngine`, `QuestionReaderChain` (falls through tiers, closes each engine), `ReaderTierPolicy` (RAM
+  tiers), `NcertExplainer` + `NcertSceneAudit` (guardrail on explanation, captions, labels). `NumericHallucinationGuardrail`
+  gained an overload that takes facts plus grounded text; `ModelLocator` ignores `vlm` files.
+- **App**: `scan/NcertPipeline`, `scan/ScanImageEncoder`, `ScanController` (new UNDERSTANDING stage, routing),
+  `ui/anim/{AnimationPlayerState,QuestionAnimationPlayer}`, `ui/NcertScanContent`, `handoff/PhaseHandoffCoordinator`
+  (`ScanPhaseGate`), `metrics/{ScanMetrics,HackMetrics,HackMetricsMonitor,AndroidDeviceProbe}`, `ui/HackTrackerHud`
+  (3 rows that appear only after a scan), `session/SessionViewModel`.
+- **Web** (`web-sandbox`): `src/ncert/{types,scene,solver,extract,bridge}.ts`, `src/ui/{NcertPanel,QuestionPanel}.tsx`,
+  `src/data/ncert_golden.json` (written by `NcertGoldenExportTest -PwriteGolden`), tests `ncert.test.ts`,
+  `ncertParity.test.ts`, e2e `NCERT question ...`.
+- **Fixtures**: `fixtures/generate_ncert_fixtures.py`, `fixtures/ncert_questions.json`.
+- **Docs**: README ("Scan a question", tier table, how to swap VLM weights), `docs/BENCHMARKS.md`.
+
+### Test metrics
+- `:core-physics:test` 238 tests, 0 failed (180 NCERT incl. the golden check). `:core-slm:testDebugUnitTest` 105, 0 failed.
+  `:app:testDebugUnitTest` 119 cases, 0 failed (the 3 Robolectric classes needed the Maven mirror for their runtime jar;
+  re-run and green). `lintDebug` and `assembleDebug` succeeded. Merged manifest has no INTERNET.
+- Web: typecheck clean; Vitest 8 files, 356 passed; build ok; Playwright + axe 17 passed (2 new).
+
+### Not verified
+- No VLM or OCR was run on a phone, and no model file exists in this environment: `LiteRtVlmEngine` and the real ML Kit
+  path are compiled and unit-tested with scripted readers only.
+- Animation frame pacing, RAM with a model loaded, and the airplane-mode profile need a real phone (steps in BENCHMARKS).
+- Nothing was installed on the user's phone.
