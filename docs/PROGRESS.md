@@ -587,3 +587,43 @@ simulation, the worked answer, and the "Intuition vs. Nature" explanation. Every
 - No real-phone OCR run yet. ML Kit has only been checked in the build: it is bundled and the manifest has no
   INTERNET permission. The camera intent and recognition on real textbook photos still need a phone.
 - Recognition accuracy on handwriting, and on printed text that is curved or in low light, has not been measured.
+
+## Production-readiness pass ✅ (2026-12-19, stacked on PR #7)
+
+Goal: turn the web sandbox from separate pages into one product, and apply the equivalent audit to the Android app.
+
+### Web sandbox (v0.8.0)
+- **App shell**: sticky header with the brand, an active-route nav (bottom tab bar under 640 px), one `--page-max` and
+  `--content-max`, route transitions without reloads. Each route sets the title, scrolls to the top and moves focus.
+- **Routing**: `src/lib/router.ts` with a real "Page not found" view; `public/404.html` for unknown paths on the host.
+- **Design tokens**: `src/tokens.css` (colour, space, radius, type, elevation, motion, z-index); `styles.css` only composes them.
+- **Persistence**: `src/lib/storage.ts` (versioned, validated, never throws). Lab choices and the finished run, the sound
+  setting, and the question text and edits survive refresh and tab switches. "Start over" clears it.
+- **First run and feedback**: Explain card empty state with a CTA, skeleton while a run plays, toasts, error boundary,
+  inline number validation, Clear button, shortcuts dialog (`?`, `R`, `1 2 3`, `Esc`).
+- **Install**: web manifest, icons (any and maskable), apple-touch icon, theme colour, build-time service worker that
+  precaches every built file. Still no runtime network calls.
+- **Cleanup**: removed the unused `playwright-core` devDependency, template boilerplate in `index.html`, README updated.
+
+### Android
+- `UserPrefs` (`session/UserPrefs.kt`) saves the coach language, demo-vs-live mode and experiment in app-private
+  SharedPreferences and restores them on start. No new permission or dependency. `UserPrefsTest` covers fresh install,
+  round trip and corrupt values.
+- Audit found no TODO/FIXME, no empty click handlers and no placeholder data in `app/src/main`.
+
+### Files
+`web-sandbox/`: `index.html`, `vite.config.ts`, `sw.template.js`, `public/*`, `src/tokens.css`, `src/styles.css`,
+`src/App.tsx`, `src/main.tsx`, `src/sw-register.ts`, `src/lib/{router,storage}.ts`, `src/lab/{session,useLab}.ts`,
+`src/ui/{Dialog,Toast,ErrorBoundary,NotFound}.tsx`, panels, `e2e/sandbox.spec.ts`, `README.md`.
+`android/app`: `session/UserPrefs.kt`, `session/SessionViewModel.kt`, `UserPrefsTest.kt`.
+
+### Test metrics
+- Web: typecheck clean; Vitest 6 files, 117 passed; build 413 KB JS (130 KB gzip); Playwright + axe (AAA tags) 15 passed
+  (9 existing, 6 new: persistence, question persistence, 404, shortcuts dialog, installability, first run).
+- Android gate (`:core-physics:test testDebugUnitTest lintDebug assembleDebug`): BUILD SUCCESSFUL. Result files show 332
+  test cases, 0 failures, 0 errors (23 tasks came from the Gradle cache), lint 0 errors.
+
+### Not verified
+- Install prompt and offline launch on a real phone, and the service worker update path on a second deploy.
+- The Android preference restore on a real device (only the logic is unit-tested).
+- Hover and animation feel was checked in headless Chromium screenshots only.
