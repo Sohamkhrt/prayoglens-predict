@@ -541,6 +541,7 @@ Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only
 - Release APK built from `main` with `:app:assembleRelease` (Linux JDK 21, SDK platform 35), zipaligned and signed
   with apksigner (v2/v3 scheme): `PrayogLens-Predict-v0.1.0.apk`, versionName 0.1.0, minSdk 26, 92.5 MB,
   SHA-256 `bbc5566dfb8785576cb295f99163cc3dc583c639fa1d6e041f77230857e29132`. The signing key is kept outside the
-  repository. Published as GitHub Release `v0.1.0`.
+  repository. The README links point at GitHub Release `v0.1.0`, which the owner publishes with this APK
+  attached (this session cannot create releases).
 - Files changed: `README.md` (Try it section with both links, what works / what doesn't yet), `docs/PROGRESS.md`.
 - No code changed, so no tests were re-run for this entry.
