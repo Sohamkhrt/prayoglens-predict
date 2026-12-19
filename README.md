@@ -202,7 +202,7 @@ measured on a phone yet.
 - **Network.** The Android app declares no `INTERNET` permission (its runtime permissions are only `CAMERA` and
   `RECORD_AUDIO`), so it cannot send data anywhere. The web sandbox makes no requests after loading and ships a `default-src 'self'` Content-Security-Policy.
 - **How this was built.** Much of the code and documentation was written with the help of Claude Code (Anthropic),
-  following the rules in [`CLAUDE.md`](CLAUDE.md).
+  following a written set of project rules.
 
 ## Build
 

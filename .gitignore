@@ -32,3 +32,6 @@ Thumbs.db
 .claude/settings.local.json
 
 *.apk
+.claude/
+CLAUDE.md
+HANDOFF.md
