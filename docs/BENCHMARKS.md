@@ -100,7 +100,17 @@ scripts/stress_test_adb.sh -i android/app/build/outputs/apk/debug/app-debug.apk 
 ```
 
 <!-- STRESS:BEGIN -->
-_No run recorded yet._
+_Measured by `scripts/stress_test_adb.sh` on 2026-12-19 11:06 — **physical device**: SM-E346B, Android 16 (API 36), arm64-v8a, s5e8825. Demo Replay Mode, 15 cycles per experiment, debug build._
+
+| Experiment | Cycles OK | Result | Crashes | OOMs | LMK kills | Peak RSS Phase A | Peak RSS Phase B | Native heap A / B | Dalvik heap A / B | Frames (janky) | Frame ms p50 / p90 / p99 | Thermal seen | Guardrail seen |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| bounce | 15 / 15 | DONE | 0 | 0 | 0 | 177.2 MB | 169.9 MB | 20.9 / 20.9 MB | 18.3 / 5.3 MB | 1424 (1361 (95.58%)) | 19ms / 23ms / 57ms | NONE | NONE,TEMPLATE |
+| pendulum | 15 / 15 | DONE | 0 | 0 | 0 | 170.4 MB | 168.2 MB | 21.1 / 21.1 MB | 8.7 / 4.8 MB | 4849 (4640 (95.69%)) | 19ms / 21ms / 30ms | NONE | NONE,TEMPLATE |
+
+- **bounce**: Phase A peak RSS 177.2 MB → Phase B peak RSS 169.9 MB; delegate `na`; vision FPS (peak sampled) `na`; acoustic Δt sync `0.5` ms; SLM decode `na` tok/s; metrics lines parsed: 89; app process restarted: no; offline badge: `OFFLINE_100`.
+- **pendulum**: Phase A peak RSS 170.4 MB → Phase B peak RSS 168.2 MB; delegate `na`; vision FPS (peak sampled) `na`; acoustic Δt sync `na` ms; SLM decode `na` tok/s; metrics lines parsed: 89; app process restarted: no; offline badge: `OFFLINE_100`.
+
+Frame timing is from `dumpsys gfxinfo` (UI thread, Demo Replay is mostly Compose screens, not the live camera). Phase A/B memory is process RSS from `/proc/self/status` sampled at every phase transition; "n/a" means the value was not logged. A run with no sideloaded `.litertlm` model exercises the template coach, so SLM decode shows `na`.
 <!-- STRESS:END -->
 
 ## How the numbers are produced
