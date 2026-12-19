@@ -25,10 +25,26 @@ Measured by `:core-physics` tests against `fixtures/` (deterministic seed). Sour
 - Δt error ≤ 0.040 ms against the 8 ms budget.
 - Cost 116 ms per 2.9 s clip on a desktop JVM (≈ 4% of real time).
 
+Soft carpet (`fixtures/bounce_pingpong_carpet.wav`, e = 0.55, duller 0.9–2.6 kHz thuds, no echo). Source: Part 7,
+`GoldenExportTest`.
+
+- 1 of 4 impacts heard (the first, loudest one), 0 false positives. The later, quieter thuds stay under the onset threshold.
+- With fewer than 3 sounds the solver falls back to the camera track: e = 0.5511 (truth 0.55, +0.2%), g = 9.801 m/s²
+  (−0.09%), confidence 0.95, and the measurement notes say the sound timing was not used.
+
 ## Camera↔microphone alignment (JVM)
 
 `LiveCaptureTest` recovers synthetic clock offsets of −90 … +120 ms and puts the camera track back on the
 microphone timeline. The HUD's "Acoustic Δt sync" row shows the offset applied in a live run.
+
+## Web sandbox (Part 7)
+
+- TypeScript solver port vs Kotlin on all 4 datasets: largest relative difference in any solver number 3.5e-16;
+  curve points and coach text identical (`web-sandbox/tests/parity.test.ts`, tolerance 1e-9).
+- Production build: 355 KB JavaScript (109 KB gzip, includes all four fixtures), 6 KB CSS.
+- Lab Card download: 12.2 KB (bounce) and 11.2 KB (pendulum), no scripts.
+- Playwright + axe (Chromium): 0 console errors, 0 WCAG 2.1 A/AA/AAA violations, no horizontal overflow at 320 px
+  and 1440 px.
 
 ## Coach latency and guardrail (JVM)
 
@@ -41,10 +57,12 @@ microphone timeline. The HUD's "Acoustic Δt sync" row shows the offset applied 
 | Module | Tests |
 | --- | --- |
 | `:core-physics` | 58 |
-| `:core-audio-dsp` | 35 |
+| `:core-audio-dsp` | 38 (Part 7 gate, 2026-12-18) |
 | `:core-vision` | 34 (× 2 variants) |
 | `:core-slm` | 45 |
-| `:app` | 87 (Part 6 gate, 2026-12-18) |
+| `:app` | 90 (Part 8 gate, 2026-12-18) |
+| `web-sandbox` Vitest | 82 (52 of them parity checks against the Kotlin golden outputs) |
+| `web-sandbox` Playwright + axe | 7 |
 
 ## On-device stress run
 

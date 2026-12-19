@@ -427,3 +427,107 @@ Linux font rendering changes their pixels without changing the UI.
 - Real heap/RSS/thermal values, HUD over a live camera preview, and SLM tokens/s with a sideloaded model.
 
 ### Next: Part 7 (web sandbox)
+
+## UI restyle — "poster" look (2026-12-18, between Parts 6 and 7)
+
+Requested by the user from two reference images (flat saturated colour blocks, hand-lettered headlines, black line art).
+Palette, type and mood only; no artwork was copied.
+
+- `ui/LabTheme.kt`: each step is one colour block (`LabColors.mood`: Home tomato, Set up yellow, Predict pink,
+  Observe teal, working lavender, Explain orange) with black ink text. Black on every block is ≥ 6:1, muted ink ≥ 4.5:1.
+  Charts, replay, telemetry, the facts table and the HUD stay on dark ink panels so the three curve colours keep their
+  contrast. Material scheme is now light: ink buttons, chips and switches.
+- Headlines use Londrina Solid (SIL OFL 1.1, `res/font/`, licence in `docs/licenses/`); body stays system sans,
+  numbers stay monospace. Phase titles are upper-case with the normal words as their content description.
+- `ui/Doodles.kt`: original line-art characters (a grinning ping-pong ball, a swinging ID badge) on the home cards,
+  hidden from screen readers.
+- `ui/ThreeCurveArOverlay.kt`: the curve legend sits on an ink pill. `ui/SessionScreens.kt`: cards are ink-outlined
+  tints, "Hear the Difference" is a paper sticker button. Behaviour unchanged.
+- Gate: BUILD SUCCESSFUL, `:app` 87 tests, 0 failures; lint 0 errors (same 7 app warnings). All screenshots re-rendered
+  (Linux, `-Pscreenshots`).
+
+## Part 7 — `web-sandbox/` zero-login static web app ✅ (2026-12-18)
+
+### What it does
+Vite + React + TypeScript static site that runs the Predict → Observe → Explain loop on the repo's real fixtures, fully
+offline. Predict: draw on a canvas or use the keep-fraction slider, plus the one-tap mass question. Observe: 60 FPS
+playback (bounce real time, pendulum 2×) of three balls/bobs (you, nature, ideal) and the chart with the measured curve,
+the prediction and the dashed ideal ghost; WebAudio `StereoPannerNode` sonification (left = prediction, right = nature).
+Explain: grounded payload with the "Your Intuition vs. Nature" tag and a shame-free label, grounded facts, measurement
+notes, exact residual JSON, full `PhysicsResult` JSON, and What-If pills (swap tile↔carpet or 28°↔10°, "no energy lost",
+"equal steps" / "half each swing"). `#/benchmarks` renders `docs/BENCHMARKS.md` at build time. "Download Lab Card"
+saves one self-contained HTML file (inline CSS + SVG, no scripts).
+
+### New dataset: ping-pong on carpet
+`fixtures/generate_fixtures.py` now also writes `bounce_pingpong_carpet.wav` and `bounce_pingpong_carpet_trajectory.json`
+(e = 0.55, 4 impacts, duller 0.9–2.6 kHz partials, no echo, its own seed). The existing four fixtures are byte-identical
+(same SHA-256). The Kotlin `AcousticBounceDetector` hears only the first carpet impact (0 false positives), so the
+solver falls back to the camera track: e = 0.5511, g = 9.801. This is the "soft-carpet acoustics" limitation, now
+measured, and the web app shows it as a measurement note.
+
+### Parity with Kotlin
+- `android/core-audio-dsp/src/test/kotlin/com/prayoglens/audio/GoldenExportTest.kt` (3 tests): runs the real detector on
+  both WAVs and the real solvers, diagnoser and payload builder on 4 datasets + 1 abstention, 8–10 prediction cases each,
+  and writes `web-sandbox/src/data/golden.json` and `acoustic_impacts.json` with `-PwriteGolden`. Without the flag it
+  fails if the committed files are stale (numbers to 1e-9, strings exact). `core-audio-dsp/build.gradle.kts` passes
+  `prayog.golden` / `prayog.golden.write`.
+- TypeScript port in `web-sandbox/src/physics/` keeps the Kotlin operation order, `Math.fround` where Kotlin uses
+  `Float`, Java's `toRadians`/`toDegrees` constants, and `formatFixed`, which reproduces Kotlin `String.format` rounding
+  (HALF_UP on the shortest decimal: 1.005 → "1.01", where JS `toFixed` gives "1.00").
+- Result: 52 parity tests pass; largest relative difference in any solver number 3.5e-16, curves and text identical.
+
+### Files
+- `web-sandbox/`: `package.json` (exact versions), `index.html`, `vite.config.ts` (relative base, build-only CSP plugin),
+  `tsconfig.json`, `playwright.config.ts`, `README.md`.
+- `src/physics/` (`numerics`, `bounce`, `pendulum`, `diagnoser`, `payload`, `format`, `index`), `src/sketch/sketchMath.ts`,
+  `src/data/` (`datasets.ts`, `golden.json`, `acoustic_impacts.json`), `src/lab/` (`analysis.ts`, `labCard.ts`),
+  `src/ui/` (`PredictPanel`, `ObservePanel`, `ExplainPanel`, `draw`, `sonifier`, `theme`), `src/benchmarks/`
+  (`markdown.ts`, `BenchmarksPage.tsx`), `src/App.tsx`, `src/main.tsx`, `src/styles.css`. `src/contracts.ts` unchanged.
+- Tests: `tests/parity.test.ts`, `format.test.ts`, `sketchMath.test.ts`, `labCard.test.ts`, `markdown.test.ts`;
+  `e2e/sandbox.spec.ts`.
+- Repo: `fixtures/generate_fixtures.py`, `fixtures/MANIFEST.json`, two new carpet fixtures (also shipped as app assets),
+  `docs/BENCHMARKS.md` (carpet acoustics, web sandbox block, test counts).
+
+### Test metrics
+- `npm run typecheck`: 0 errors. `npm run test`: 5 files, 82 tests passed. `npm run build`: 355 KB JS (109 KB gzip), 6 KB CSS.
+- `npx playwright test` (Chromium 1.63 + axe 4.14, tags wcag2a/aa/aaa, wcag21a/aa/aaa, best-practice): 7 passed.
+  0 console errors, 0 axe violations, no horizontal overflow at 320 px and 1440 px, all three steps above the fold at
+  1440 × 900, no request leaves the site, and the lab works with the network cut after the first load.
+- Lab Card: 12.2 KB (bounce), 11.2 KB (pendulum).
+- Gradle gate (`:core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug assembleDebug`):
+  BUILD SUCCESSFUL, 296 test cases, 0 failures (`:core-audio-dsp` 38, others unchanged). Lint 0 errors (same warnings
+  as Part 6). Debug APK 97.3 MB (carpet fixtures added as Demo Replay assets).
+
+### Not done here
+- No public deployment yet: `dist/` is ready for GitHub Pages / Cloudflare Pages / Vercel, but publishing needs the
+  owner's account.
+
+## Part 8 — final audit and submission package ✅ (2026-12-18)
+
+### Audit
+`/judge-audit` over the repo; the full P0/P1 list is in `docs/AUDIT.md`. P0s fixed:
+1. Root `README.md` was missing. Added: hook line, sandbox and APK status, mermaid diagram of the two-phase memory
+   handoff, benchmark table copied verbatim from `docs/BENCHMARKS.md`, limitations (sunlight glare, soft-carpet
+   acoustics, offline Hindi pack, abstention, large angles, unverified hardware), AI/model transparency, build steps.
+2. Denied camera/microphone on the home screen left the student with no message. `permissionOutcomeNote()` in
+   `ui/SessionScreens.kt` now names what is off and points to Demo Replay Mode or Settings.
+3. Stale test counts in `docs/BENCHMARKS.md` updated.
+
+### README claim check
+Every number in the README appears in `docs/BENCHMARKS.md` with its source test; every component it names exists
+(`PhaseHandoffCoordinator`, `PhaseHandoffTest`, `GuardedCoachTest`, `NumericHallucinationGuardrail`, `ModelLocator`
+sideload path, `litertlm-android` 0.19.1, LiteRT 1.4.2, merged manifest without `INTERNET`). Things that do not exist
+yet (public sandbox URL, release APK, bundled models, phone measurements) are stated as such.
+
+### Files
+`README.md` (new), `docs/AUDIT.md` (new), `docs/BENCHMARKS.md`, `docs/PROGRESS.md`, `HANDOFF.md`,
+`android/app/src/main/java/com/prayoglens/predict/ui/SessionScreens.kt`,
+`android/app/src/test/kotlin/com/prayoglens/predict/PermissionNoteTest.kt` (new, 3 tests).
+
+### Test metrics
+- Gradle gate: BUILD SUCCESSFUL, 299 test cases, 0 failures (`:core-physics` 58, `:core-audio-dsp` 38,
+  `:core-vision` 34 × 2, `:core-slm` 45, `:app` 90). Lint 0 errors.
+- Web sandbox: typecheck clean, Vitest 82 passed, Playwright + axe 7 passed.
+
+### Still open (needs the owner or a phone)
+Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only measurements listed in `docs/AUDIT.md`.

@@ -17,6 +17,11 @@ android {
         unitTests.all {
             it.useJUnitPlatform()
             it.systemProperty("prayog.fixtures", rootProject.projectDir.resolve("../fixtures").canonicalPath)
+            // Kotlin golden outputs that the web sandbox's Vitest parity suite checks its TS port against.
+            it.systemProperty("prayog.golden", rootProject.projectDir.resolve("../web-sandbox/src/data").canonicalPath)
+            // `-PwriteGolden` rewrites the golden files; without it the test asserts they are current.
+            it.systemProperty("prayog.golden.write", (project.findProperty("writeGolden") != null).toString())
+            it.inputs.dir(rootProject.projectDir.resolve("../fixtures"))
         }
     }
 }
