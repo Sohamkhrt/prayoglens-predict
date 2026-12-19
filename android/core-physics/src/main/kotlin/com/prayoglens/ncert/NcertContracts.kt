@@ -41,6 +41,8 @@ data class Given(val name: String, val value: Double, val unit: String = "")
 data class QuestionSolveRequest(
     val imageRef: String? = null,
     val ocrText: String? = null,
+    /** Mean OCR line confidence 0..1; scales the rule reader's confidence so a blurry photo leads to a retake prompt. */
+    val ocrConfidence: Double = 1.0,
     val language: String = "en",
     val deviceRamMb: Int = 0,
 )

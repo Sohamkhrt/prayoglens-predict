@@ -36,7 +36,7 @@ interface QuestionReader : AutoCloseable {
     override fun close()
 }
 
-enum class ScanStage { CLOSED, START, READING, REVIEW, SOLVING, SOLVED }
+enum class ScanStage { CLOSED, START, READING, UNDERSTANDING, REVIEW, SOLVING, SOLVED }
 
 data class ScanUiState(
     val stage: ScanStage = ScanStage.CLOSED,
@@ -50,6 +50,8 @@ data class ScanUiState(
     val fields: Map<Quantity, String> = emptyMap(),
     val solution: TextbookSolution? = null,
     val coach: CoachReply? = null,
+    /** Set when the NCERT pipeline solved the question; the screen then shows the animated explanation. */
+    val ncert: NcertScanResult.Solved? = null,
     /** Honest, shame-free message about what happened (unreadable photo, unsupported topic…). */
     val message: String? = null,
 ) {
@@ -76,6 +78,7 @@ class ScanController(
     private val computeDispatcher: CoroutineDispatcher,
     private val solver: TextbookSolver = TextbookSolver(),
     private val log: (String) -> Unit = {},
+    private val ncert: NcertPipeline? = null,
 ) {
     private val _state = MutableStateFlow(ScanUiState())
     val state: StateFlow<ScanUiState> = _state.asStateFlow()
@@ -99,8 +102,15 @@ class ScanController(
     /** Back: from a result to the values, from the values to the start, from the start out. */
     fun back() {
         when (_state.value.stage) {
-            ScanStage.SOLVED, ScanStage.SOLVING -> { job?.cancel(); _state.update { it.copy(stage = ScanStage.REVIEW, solution = null, coach = null) } }
-            ScanStage.REVIEW, ScanStage.READING -> { job?.cancel(); _state.value = ScanUiState(stage = ScanStage.START) }
+            ScanStage.SOLVED, ScanStage.SOLVING -> {
+                job?.cancel()
+                _state.update {
+                    // An NCERT answer has no lab values to edit: go back to the question text so it can be corrected and read again.
+                    val parsed = if (it.ncert != null) QuestionParser.parse(it.text) else it.parsed
+                    it.copy(stage = ScanStage.REVIEW, solution = null, coach = null, ncert = null, parsed = parsed, experiment = parsed?.experiment ?: it.experiment)
+                }
+            }
+            ScanStage.REVIEW, ScanStage.READING, ScanStage.UNDERSTANDING -> { job?.cancel(); _state.value = ScanUiState(stage = ScanStage.START) }
             ScanStage.START -> close()
             ScanStage.CLOSED -> Unit
         }
@@ -131,7 +141,7 @@ class ScanController(
                 )
                 return@launch
             }
-            applyText(result.text, result.confidence, fromPhoto = true, autoSolve = true)
+            applyText(result.text, result.confidence, fromPhoto = true, autoSolve = true, image = image)
         }
     }
 
@@ -180,7 +190,7 @@ class ScanController(
         }
     }
 
-    private fun applyText(text: String, confidence: Double, fromPhoto: Boolean, autoSolve: Boolean) {
+    private fun applyText(text: String, confidence: Double, fromPhoto: Boolean, autoSolve: Boolean, image: ScanImage? = null) {
         val parsed = QuestionParser.parse(text, confidence)
         log("parsed: status=${parsed.status} experiment=${parsed.experiment} goals=${parsed.goals} confidence=${"%.2f".format(java.util.Locale.US, parsed.confidence)}")
         val message = when (parsed.status) {
@@ -197,9 +207,37 @@ class ScanController(
             fields = parsed.knowns.associate { it.quantity to fieldText(it.value) },
             message = message,
         )
+        // A confidently read lab question keeps the lab flow. Anything else (kinematics, projectiles, optics, …, or a
+        // question the lab parser only half understood) is offered to the NCERT pipeline first, and falls back to REVIEW.
+        if (ncert != null && !(parsed.experiment != null && parsed.status == ParseStatus.READY)) {
+            runNcert(text, confidence, fromPhoto, image, fallback = next)
+            return
+        }
         _state.value = next
         // Hybrid flow: a confidently read question of a known type is answered at once.
         if (autoSolve && parsed.status == ParseStatus.READY && !parsed.isLowConfidence) solve()
+    }
+
+    private fun runNcert(text: String, confidence: Double, fromPhoto: Boolean, image: ScanImage?, fallback: ScanUiState) {
+        val pipeline = ncert ?: return
+        _state.value = ScanUiState(stage = ScanStage.UNDERSTANDING, text = text, fromPhoto = fromPhoto)
+        job?.cancel()
+        job = scope.launch {
+            val result = try {
+                pipeline.run(text, confidence, image)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("NCERT pipeline failed: ${e::class.simpleName}: ${e.message}")
+                NcertScanResult.NotNcert("pipeline error")
+            }
+            _state.value = when (result) {
+                is NcertScanResult.Solved -> ScanUiState(stage = ScanStage.SOLVED, text = text, fromPhoto = fromPhoto, ncert = result)
+                is NcertScanResult.Abstain -> fallback.copy(message = result.message)
+                is NcertScanResult.Unsolvable -> fallback.copy(message = result.message)
+                is NcertScanResult.NotNcert -> fallback
+            }
+        }
     }
 
     private fun reevaluate(s: ScanUiState) {
