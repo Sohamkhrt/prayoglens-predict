@@ -171,3 +171,37 @@ class PhaseHandoffTest {
         }
     }
 }
+
+class ScanHandoffTest {
+    @Test
+    fun readerModelLoadReleasesVisionFirstAndTheAnimationStartsWithNothingResident() = kotlinx.coroutines.test.runTest {
+        val events = mutableListOf<String>()
+        val h = PhaseHandoffCoordinator(
+            unbindCamera = { events += "camera.unbind" },
+            closeTracker = { events += "tracker.close" },
+            coach = GuardedCoach(null),
+            gcHint = { events += "gc" },
+            rssKb = { 400_000L },
+        )
+        h.beforeReaderModelLoad()
+        assertTrue(h.visionReleased)
+        h.afterReaderModelClosed()
+        h.animationStarts()
+        assertEquals(listOf("camera.unbind", "tracker.close", "gc", "gc"), events)
+        val steps = h.log.map { it.step }
+        assertEquals(
+            listOf(Step.UNBIND_CAMERA, Step.CLOSE_TRACKER, Step.GC_HINT, Step.PHASE_A_RSS, Step.SCAN_READER_LOAD, Step.SCAN_READER_UNLOAD, Step.SCAN_ANIMATION_START),
+            steps,
+        )
+        assertEquals(400_000L, h.log.last().rssKb)
+    }
+
+    @Test
+    fun vlmLoadDoesNotReleaseVisionTwice() = kotlinx.coroutines.test.runTest {
+        var unbinds = 0
+        val h = PhaseHandoffCoordinator(unbindCamera = { unbinds++ }, closeTracker = {}, coach = GuardedCoach(null), gcHint = {}, rssKb = { null })
+        h.releaseVision()
+        h.beforeReaderModelLoad()
+        assertEquals(1, unbinds)
+    }
+}

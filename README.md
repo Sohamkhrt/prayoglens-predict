@@ -6,10 +6,33 @@ only numbers the physics actually measured.**
 An offline-first Predict → Observe → Explain (POE) physics lab for Android, with a zero-login web sandbox. Two
 experiments only: a 40 mm ping-pong ball bouncing (restitution) and an ID-badge lanyard pendulum (damped SHM).
 
+## Try it
+
+- **In a browser, nothing to install:** https://prayoglens-predict.vercel.app/ — pick Ball bounce or Pendulum, draw
+  or slide your prediction, press **Run the experiment**, and read the Explain card.
+- **On an Android phone:** install the
+  [v0.1.0 APK](https://github.com/Sohamkhrt/prayoglens-predict/releases/download/v0.1.0/PrayogLens-Predict-v0.1.0.apk)
+  (allow "install unknown apps" when asked), then turn on **Demo Replay Mode** on the home screen to run both
+  experiments from recorded data with no ball, camera or microphone.
+
+**What works now**
+
+- Predict → Observe → Explain for both experiments, from recorded runs (web and app) or live camera + microphone (app).
+- Every number (g, restitution, energy loss, damping, period) comes from the deterministic solver, never from AI.
+- The tutor is the grounded template coach by default, in English and Hindi, and works fully offline.
+
+**What doesn't yet**
+
+- No language model ships with the app. A quantized Qwen2.5-1.5B-Instruct `.litertlm` file is an optional sideload
+  (see [AI and model transparency](#ai-and-model-transparency)); without it the template coach answers.
+- No vision model ships; live tracking uses the colour-and-shape CPU tracker.
+- Live camera steps run in portrait (phone upright) only.
+- Phone measurements (model speed, memory per phase, the 15-cycle stress run) are not recorded yet.
+
 | | |
 | --- | --- |
-| Web sandbox (no install) | Source in [`web-sandbox/`](web-sandbox/). Not deployed to a public URL yet; run it with `cd web-sandbox && npm ci && npm run dev`, or host `npm run build` output on any static host ([deploy notes](web-sandbox/README.md#deploy)). |
-| Android APK | No release APK is published yet. Build the debug APK with the commands under [Build](#build). |
+| Web sandbox (no install) | **https://prayoglens-predict.vercel.app/** (works on a phone or laptop browser; source in [`web-sandbox/`](web-sandbox/)) |
+| Android APK | **[PrayogLens-Predict-v0.1.0.apk](https://github.com/Sohamkhrt/prayoglens-predict/releases/download/v0.1.0/PrayogLens-Predict-v0.1.0.apk)** ([release page](https://github.com/Sohamkhrt/prayoglens-predict/releases/tag/v0.1.0); Android 8.0+, signed release build) |
 | Progress log | [`docs/PROGRESS.md`](docs/PROGRESS.md) (every Part: files, tests, what is not verified) |
 | Measured numbers | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) |
 | Data contracts | [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
@@ -28,6 +51,56 @@ experiments only: a 40 mm ping-pong ball bouncing (restitution) and an ID-badge 
    diagnoser names the gap ("equal-steps expectation", "no-loss expectation", "wide-swing effect", …) and builds a
    grounded, shame-free Socratic payload. A small on-device language model may paraphrase it; every number it says is
    checked against the solver output (±2%) before text-to-speech, and on any mismatch the template text is used instead.
+
+### Scan a question (NCERT Class 9-12 and the two lab experiments)
+
+Photograph a textbook question, or type it in the web sandbox under **Solve a question**. A *reader* turns the photo
+or text into a small structured spec (topic, given numbers in SI, what is asked, a confidence). Nothing the reader
+says is ever shown as an answer. The deterministic solver computes every number, checks it a second way, and a scene
+player draws and narrates it.
+
+- **Topics:** kinematics (SUVAT), free fall, projectiles, simple pendulum / SHM, work-energy-power, uniform circular
+  motion, mirrors and lenses, vector addition, plus the original ball-bounce and damped-pendulum lab questions.
+- **Readers, best first:** a multimodal on-device VLM (LiteRT-LM), OCR plus a compact on-device LLM, OCR plus the rule
+  reader. The phone picks the best one that fits its RAM (table below); every tier falls back to the next one.
+- **Solver bridge:** abstains below 0.5 confidence with a "retake the photo or crop the equation" prompt; numbers a VLM
+  claimed that differ from the solver by more than 2% are logged (`HackMetrics`, "Reader vs solver") and replaced by the
+  solver's value; if the solver's own independent check fails, no number is shown.
+- **Explanation:** a template always works. A model may paraphrase it, but every number must pass
+  `NumericHallucinationGuardrail` (±2%) against the solution, or the template is used. Scene captions and labels are
+  audited the same way.
+- **Animation:** a deterministic 2D scene (121 keyframes, force/velocity arrows, trajectory trail, step captions),
+  played by a Compose Canvas player on the phone (`withFrameNanos`: play/pause, scrub, 0.5×/1×, voice on/off) and by a
+  canvas player in the web sandbox. No video or diffusion model. The two platforms produce the same scene: a Kotlin
+  test writes `web-sandbox/src/data/ncert_golden.json` and the TypeScript port must reproduce it.
+- **Memory:** the reader model is loaded and closed before the animation starts, and vision is released first
+  (`PhaseHandoffCoordinator.beforeReaderModelLoad` / `afterReaderModelClosed` / `animationStarts`).
+
+| Phone RAM | Reader used | Notes |
+| --- | --- | --- |
+| under 3.5 GB (or low-memory flag) | OCR + rules | No model is ever loaded. |
+| 3.5 to 5.8 GB | OCR + compact LLM if one is installed and fits, else rules | |
+| 5.8 GB and up | VLM if installed and it fits, else compact LLM, else rules | |
+
+A model "fits" when `file size × 1.3 + 300 MB` is below the free RAM minus a 700 MB reserve. These are conservative
+estimates, not measurements.
+
+#### How to swap NCERT VLM weights
+
+No model ships in the app or the repository. To try one:
+
+1. Get a multimodal `.litertlm` model you are licensed to use (a small Gemma-3n-class or other LiteRT-LM vision
+   model) and put `vlm` in the file name, for example `ncert-vlm-q4.litertlm`. A text-only `.litertlm` without `vlm` in
+   the name is used as the compact reader.
+2. `adb push ncert-vlm-q4.litertlm /sdcard/Android/data/com.prayoglens.predict/files/models/`. Files under 50 MB are ignored.
+3. Open **Scan a question**. The HUD row "Scan reader" shows which tier ran and why. To remove it, delete the file.
+4. The reader must answer with the JSON in `NcertPrompts` (topic, givens, unknowns, confidence). Unknown topics or
+   symbols are dropped with a warning and a low confidence leads to the retake prompt, so a weaker model costs
+   accuracy of *reading*, never accuracy of the answer.
+
+`LiteRtVlmEngine` is written against the LiteRT-LM 0.19.1 API (`Contents.of(ImageBytes, Text)`) and compiles, but
+**has not been run against a real model** (none exists in this build environment). Treat the VLM tier as untested on
+hardware until the device steps in `docs/BENCHMARKS.md` are done.
 
 ## Architecture: two-phase memory handoff
 
@@ -101,6 +174,15 @@ measured on a phone yet.
 - **Abstention.** When the fit is poor (confidence < 0.5) the solver returns no numbers and the coach says so, with no
   digits in its text.
 - **Large angles.** Above 15° the small-angle formula 2π√(L/g) is flagged rather than trusted (28° run: 1.1% longer).
+- **Low-RAM phones (2–3 GB).** Android 8.0 (API 26) and newer are supported. At startup the app reads
+  `ActivityManager` memory info; on Android Go builds, phones reporting under 3.3 GiB of RAM, or when free memory is
+  below the model file size + 768 MiB, the language model is never loaded and the grounded template coach answers
+  (badge: "this phone's memory is kept for the measurements"). Free memory is checked again right before the model
+  loads. The thresholds are set from typical RAM readings, not measured on a 2–3 GB phone yet.
+- **Landscape and tablets.** Home, Demo Replay and the Explain screen rotate; on wide windows (≥ 600 dp landscape,
+  or ≥ 840 dp) the graph sits beside the coach, and on tablets in portrait the column is capped at 640 dp. Live
+  camera steps stay portrait because the tilt and camera maths assume it. Checked with Robolectric layout tests and
+  screenshots at 860 × 400, 800 × 1280 and 1280 × 800 dp, not on a physical tablet.
 - **Unverified on hardware.** Camera binding, real frame rates, the NPU/GPU/XNNPACK delegates and the model runtime
   compile against the real APIs and are covered by JVM tests with synthetic frames, but have not run on a phone.
 

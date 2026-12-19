@@ -171,6 +171,39 @@ class AppScreenshotTest {
         return c.state.value
     }
 
+    // ---- landscape and tablet layouts (see AdaptiveLayoutTest for the geometry checks)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletLandscapeExplain() = runTest {
+        val s = finishedRun(ExperimentType.BALL_BOUNCE) { SketchMath.fromStroke(handDrawnStroke(), ExperimentType.BALL_BOUNCE) }
+        shoot("10_tablet_landscape_explain", SessionPhase.COACHING) { coaching(s) }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletLandscapePredict() = runTest {
+        val c = newController()
+        c.begin(); c.confirmCalibration()
+        c.updateSketch(SketchMath.fromStroke(handDrawnStroke(), ExperimentType.BALL_BOUNCE))
+        val predict = c.state.value
+        shoot("11_tablet_landscape_predict", SessionPhase.PREDICTING) { PredictScreen(predict, c) }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    fun tabletPortraitExplain() = runTest {
+        val s = finishedRun(ExperimentType.DAMPED_PENDULUM) { SketchMath.fromKeepFraction(0.97f, ExperimentType.DAMPED_PENDULUM) }
+        shoot("12_tablet_portrait_explain", SessionPhase.COACHING) { coaching(s) }
+    }
+
+    @Test
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    fun phoneLandscapeExplain() = runTest {
+        val s = finishedRun(ExperimentType.BALL_BOUNCE) { SketchMath.fromStroke(handDrawnStroke(), ExperimentType.BALL_BOUNCE) }
+        shoot("13_phone_landscape_explain", SessionPhase.COACHING) { coaching(s) }
+    }
+
     @Test
     @Config(qualifiers = "w400dp-h1500dp-xxhdpi")
     fun profilingHudOverCoaching() = runTest {

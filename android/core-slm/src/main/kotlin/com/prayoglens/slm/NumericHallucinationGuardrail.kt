@@ -1,5 +1,6 @@
 package com.prayoglens.slm
 
+import com.prayoglens.contracts.GroundedFact
 import com.prayoglens.contracts.SocraticPromptPayload
 import kotlin.math.abs
 
@@ -28,9 +29,13 @@ data class GuardrailVerdict(
  */
 class NumericHallucinationGuardrail(private val tolerance: Double = 0.02) {
 
-    fun check(text: String, payload: SocraticPromptPayload): GuardrailVerdict {
+    fun check(text: String, payload: SocraticPromptPayload): GuardrailVerdict =
+        check(text, payload.facts, listOf(payload.observation, payload.nextStep) + payload.socraticQuestions)
+
+    /** Same check for callers without a [SocraticPromptPayload] (the NCERT explainer): facts plus grounded sentences. */
+    fun check(text: String, facts: List<GroundedFact>, groundedText: List<String>): GuardrailVerdict {
         val claims = parseClaims(text)
-        val allowed = allowedNumbers(payload)
+        val allowed = allowedNumbers(facts, groundedText)
         val bad = claims.filterNot { c -> allowed.any { a -> matches(c, a) } }.map { it.raw }
         if (bad.isNotEmpty()) return GuardrailVerdict(false, claims, bad, FallbackReason.NUMBER_CHECK_FAILED)
         val tone = bannedPhrases(text)
@@ -45,15 +50,17 @@ class NumericHallucinationGuardrail(private val tolerance: Double = 0.02) {
         return abs(c.value - a.value) <= tolerance * abs(a.value)
     }
 
-    internal fun allowedNumbers(payload: SocraticPromptPayload): List<NumericClaim> {
+    internal fun allowedNumbers(payload: SocraticPromptPayload): List<NumericClaim> =
+        allowedNumbers(payload.facts, listOf(payload.observation, payload.nextStep) + payload.socraticQuestions)
+
+    internal fun allowedNumbers(facts: List<GroundedFact>, groundedText: List<String>): List<NumericClaim> {
         val out = mutableListOf<NumericClaim>()
-        for (f in payload.facts) {
+        for (f in facts) {
             val unit = unitOf(f.unit)
             out += NumericClaim(f.display, f.value, unit)
             if (f.key == "restitutionE") out += NumericClaim("${f.display}×100", f.value * 100.0, NumberUnit.PERCENT)
         }
-        val grounded = listOf(payload.observation, payload.nextStep) + payload.socraticQuestions
-        grounded.forEach { out += parseClaims(it) }
+        groundedText.forEach { out += parseClaims(it) }
         return out
     }
 

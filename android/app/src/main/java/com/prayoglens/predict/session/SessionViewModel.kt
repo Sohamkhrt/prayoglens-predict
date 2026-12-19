@@ -14,6 +14,7 @@ import com.prayoglens.contracts.SessionPhase
 import com.prayoglens.predict.camera.CameraSession
 import com.prayoglens.predict.capture.CaptureSourceFactoryImpl
 import com.prayoglens.predict.capture.DemoFixtures
+import com.prayoglens.predict.handoff.AndroidMemoryProbe
 import com.prayoglens.predict.handoff.AndroidThermalGate
 import com.prayoglens.predict.handoff.LogcatCoachTelemetry
 import com.prayoglens.predict.handoff.PhaseHandoffCoordinator
@@ -22,12 +23,30 @@ import com.prayoglens.predict.metrics.HackMetricsMonitor
 import com.prayoglens.predict.stress.StressRunner
 import com.prayoglens.predict.report.LabReportData
 import com.prayoglens.predict.report.LabReportPdfExporter
+import com.prayoglens.predict.scan.MlKitQuestionReader
+import com.prayoglens.predict.scan.NcertPipeline
+import com.prayoglens.predict.scan.ScanImageEncoder
+import com.prayoglens.predict.metrics.ScanMetricsRecorder
+import com.prayoglens.predict.ui.anim.CaptionNarrator
+import com.prayoglens.ncert.NcertSolverBridge
+import com.prayoglens.slm.CompactLlmQuestionEngine
+import com.prayoglens.slm.LiteRtVlmEngine
+import com.prayoglens.slm.NcertExplainer
+import com.prayoglens.slm.ReaderTier
+import com.prayoglens.slm.ReaderTierPolicy
+import com.prayoglens.slm.RulesQuestionEngine
+import com.prayoglens.predict.scan.ScanController
+import com.prayoglens.predict.scan.UriScanImage
 import com.prayoglens.predict.voice.OfflineVoiceController
 import com.prayoglens.predict.voice.SpeakResult
 import com.prayoglens.slm.CoachLanguage
+import com.prayoglens.slm.FallbackReason
 import com.prayoglens.slm.GuardedCoach
 import com.prayoglens.slm.LiteRtLmEngine
+import com.prayoglens.slm.MemoryGate
 import com.prayoglens.slm.ModelLocator
+import com.prayoglens.slm.SlmMemoryPolicy
+import com.prayoglens.slm.SlmStartupDecision
 import com.prayoglens.predict.sketch.SketchMath
 import com.prayoglens.predict.vision.LiveVision
 import com.prayoglens.predict.vision.TrackerFactory
@@ -66,14 +85,27 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val fixtures = DemoFixtures { name -> app.assets.open(name) }
     private val liveAudio = LiveAudioCaptureEngine(app)
 
+    private val memoryProbe = AndroidMemoryProbe(app)
+    private val memoryPolicy = SlmMemoryPolicy()
+    private val modelFile = ModelLocator.find(app.getExternalFilesDir("models"))
+
     /**
-     * The on-device model is used only if a `.litertlm` file was sideloaded into
-     * `/Android/data/<package>/files/models/`; otherwise the grounded template coach answers and
-     * says so in its badge.
+     * Checked once at startup: the on-device model is used only if a `.litertlm` file was
+     * sideloaded into `/Android/data/<package>/files/models/` and the phone has the RAM for it.
+     * 2–3 GB phones and Android Go builds never construct the engine; the grounded template coach
+     * answers and says why in its badge.
      */
+    val modelDecision: SlmStartupDecision = memoryPolicy.atStartup(memoryProbe.read(), modelFile?.length())
+        .also { Log.i("PrayogCoach", "startup: loadModel=${it.loadModel} ${it.reason} — ${it.detail}") }
+
+    /** Shared by the lab coach and the scan explainer; null when no model is installed or the phone is too small. */
+    private val coachModel = modelFile?.takeIf { modelDecision.loadModel }?.let { LiteRtLmEngine(it, app.cacheDir.path) }
     private val coach = GuardedCoach(
-        model = ModelLocator.find(app.getExternalFilesDir("models"))?.let { LiteRtLmEngine(it, app.cacheDir.path) },
+        model = coachModel,
         thermal = AndroidThermalGate(app),
+        // Free memory is checked again right before the load, after the camera has been released.
+        memory = modelFile?.let { f -> memoryPolicy.gate(f.length(), memoryProbe::read) } ?: MemoryGate { null },
+        noModelReason = modelDecision.reason.takeIf { it != FallbackReason.NONE } ?: FallbackReason.MODEL_NOT_INSTALLED,
         telemetry = LogcatCoachTelemetry(),
     )
 
@@ -96,6 +128,10 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- profiling HUD + PrayogMetrics logcat
 
+    /** Scan counters (reader tier, solver-vs-reader disagreements, retake prompts, animation pacing) → HUD + logcat. */
+    val scanMetrics = ScanMetricsRecorder(log = { Log.i("PrayogMetrics", it) })
+
+
     private var monitorRef: HackMetricsMonitor? = null
 
     /** One `PrayogMetrics` line per phase transition (always); live HUD refresh only while shown. */
@@ -106,7 +142,95 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         probe = AndroidDeviceProbe(app),
         log = { Log.i("PrayogMetrics", it) },
         clockMs = android.os.SystemClock::elapsedRealtime,
+        scan = scanMetrics.metrics,
     ).also { monitorRef = it }
+
+    // ---- scan a question (photo or typed text → on-device OCR → parser → textbook solver → coach)
+
+    /**
+     * The scan flow shares the session's [coach], so a scanned question gets the same rules as a lab run:
+     * grounded template by default, the on-device model only when installed and the phone is not too
+     * hot, and every model number checked by the guardrail. A fresh ML Kit recognizer is made per photo
+     * and closed before the coach runs (rule 3).
+     */
+    private val modelsDir = app.getExternalFilesDir("models")
+    private val imageEncoder = ScanImageEncoder(app)
+
+    /**
+     * NCERT Class 9-12 flow for questions the lab experiments cannot model. The reader (VLM, or OCR +
+     * compact model, or OCR + rules) is chosen from this phone's free RAM and the files in the models
+     * folder, every number comes from the deterministic solver, and the memory handoff keeps vision,
+     * reader weights and animation from overlapping.
+     */
+    private val ncertPipeline = NcertPipeline(
+        choose = { ReaderTierPolicy.choose(modelsDir, AndroidDeviceProbe(app).deviceMemory()) },
+        makeReaders = { choice ->
+            val rules = { RulesQuestionEngine() }
+            when (choice.tier) {
+                ReaderTier.VLM -> listOf({ LiteRtVlmEngine(choice.file!!, app.cacheDir.path) }, rules)
+                ReaderTier.OCR_COMPACT_LLM -> listOf({ CompactLlmQuestionEngine(LiteRtLmEngine(choice.file!!, app.cacheDir.path)) }, rules)
+                ReaderTier.OCR_RULES -> listOf(rules)
+            }
+        },
+        encodeImage = { imageEncoder.jpeg(it) },
+        bridge = NcertSolverBridge(telemetry = scanMetrics),
+        explainer = NcertExplainer(coachModel, thermal = AndroidThermalGate(app), telemetry = LogcatCoachTelemetry()),
+        releaseExplainerModel = { coachModel?.close() },
+        gate = handoff,
+        metrics = scanMetrics,
+        readerOpen = { scanReaderOpen() },
+        deviceRamMb = { AndroidDeviceProbe(app).deviceMemory().totalMb.toInt() },
+        rssMb = { handoffRssMb() },
+        dispatcher = Dispatchers.Default,
+        log = { Log.i("PrayogScan", it) },
+    )
+
+    val scan = ScanController(
+        scope = viewModelScope,
+        readerFactory = { MlKitQuestionReader(app) },
+        coach = { payload -> coach.coach(payload, CoachLanguage.ENGLISH).also { coach.releaseKvCache() } },
+        computeDispatcher = Dispatchers.Default,
+        log = { Log.i("PrayogScan", it) },
+        ncert = ncertPipeline,
+    )
+
+    private fun scanReaderOpen(): Boolean = scan.readerOpen
+    private fun handoffRssMb(): Double? = com.prayoglens.predict.handoff.ProcessMemory.rssKb()?.let { it / 1024.0 }
+
+    /** Speaks animation captions with the offline voice; the player holds its clock while a caption is spoken. */
+    val captionNarrator = object : CaptionNarrator {
+        override val speaking: Boolean get() = voice.speaking.value
+        override fun speak(text: String) = speakText(text)
+        override fun stop() = voice.stopSpeaking()
+    }
+
+    /** Where the system camera writes the question photo (overwritten by the next scan). */
+    fun newScanPhotoUri(): Uri {
+        val app = getApplication<Application>()
+        val dir = java.io.File(app.cacheDir, "scans").apply { mkdirs() }
+        val file = java.io.File(dir, "question.jpg")
+        return FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+    }
+
+    /** A photo of the question was taken or picked: read it on the device. */
+    fun scanPhoto(uri: Uri) = scan.readPhoto(UriScanImage(uri))
+
+    /** Reads scan text aloud with the offline voice (English, like the scan coach). */
+    fun speakText(text: String) {
+        _coachNote.value = null
+        voice.speak(text, CoachLanguage.ENGLISH) { r -> if (r is SpeakResult.Unavailable) _coachNote.value = r.reason }
+    }
+
+    fun openScan() {
+        stopSound()
+        scan.open()
+    }
+
+    /** Leaving the scan flow unloads the model so a later camera run starts with free memory. */
+    fun closeScan() {
+        scan.close()
+        coach.close()
+    }
 
     private val stress = StressRunner(controller, viewModelScope, log = { Log.i("PrayogStress", it) })
 
@@ -178,7 +302,21 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val userPrefs = UserPrefs(SharedPreferencesStore(app))
+
     init {
+        // Restore the last language / demo-vs-live / experiment choice, then keep saving changes.
+        userPrefs.load().let { saved ->
+            saved.experiment?.let(controller::selectExperiment)
+            saved.demoMode?.let(controller::setDemoMode)
+            saved.language?.let(controller::setLanguage)
+        }
+        viewModelScope.launch {
+            controller.state
+                .map { Triple(it.language, it.demoMode, it.experimentType) }
+                .distinctUntilChanged()
+                .collect { (language, demo, type) -> userPrefs.save(language, demo, type) }
+        }
         // Live runs: a fresh calibrator + tracker each time the session enters CALIBRATING; release on exit.
         viewModelScope.launch {
             controller.state
