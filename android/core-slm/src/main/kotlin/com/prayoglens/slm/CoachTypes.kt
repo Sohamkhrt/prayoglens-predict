@@ -14,6 +14,7 @@ enum class FallbackReason(val note: String) {
     NONE(""),
     MODEL_NOT_INSTALLED("model file not installed yet"),
     THERMAL_CRITICAL("phone is too hot for the model"),
+    LOW_MEMORY("this phone's memory is kept for the measurements"),
     MODEL_ERROR("model could not answer"),
     NUMBER_CHECK_FAILED("a number did not match the measurements"),
     TONE_CHECK_FAILED("wording did not meet the shame-free rules"),
