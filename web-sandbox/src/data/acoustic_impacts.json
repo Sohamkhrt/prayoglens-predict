@@ -1,0 +1,37 @@
+{
+    "generator": "android/core-audio-dsp GoldenExportTest (Kotlin solvers, diagnoser, payload builder)",
+    "bounce_tile": [
+        {
+            "timestampSec": 0.7015208333333334,
+            "peakAmplitudeDb": -6.083917,
+            "snrDb": 32.935394
+        },
+        {
+            "timestampSec": 1.4059375,
+            "peakAmplitudeDb": -7.3839564,
+            "snrDb": 29.355692
+        },
+        {
+            "timestampSec": 1.9553333333333334,
+            "peakAmplitudeDb": -10.912297,
+            "snrDb": 29.902315
+        },
+        {
+            "timestampSec": 2.3838541666666666,
+            "peakAmplitudeDb": -12.85073,
+            "snrDb": 26.900732
+        },
+        {
+            "timestampSec": 2.718125,
+            "peakAmplitudeDb": -15.348341,
+            "snrDb": 24.458714
+        }
+    ],
+    "bounce_carpet": [
+        {
+            "timestampSec": 0.7015208333333334,
+            "peakAmplitudeDb": -11.702246,
+            "snrDb": 27.688753
+        }
+    ]
+}

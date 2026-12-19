@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,13 +54,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -68,7 +68,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prayoglens.contracts.ExperimentType
@@ -83,16 +86,34 @@ import com.prayoglens.predict.session.SessionUiState
 import com.prayoglens.predict.session.SessionViewModel
 import com.prayoglens.predict.sketch.SketchMath
 import com.prayoglens.predict.vision.FrameGeometry
+import com.prayoglens.predict.vision.LiveVision
 import com.prayoglens.slm.CoachLanguage
 import com.prayoglens.slm.CoachMode
 import com.prayoglens.slm.GroundedDeterministicCoach
-import com.prayoglens.predict.vision.LiveVision
 import com.prayoglens.vision.InPlaneAutoCalibrator
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val LIVE_PERMISSIONS = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+
+/**
+ * What to tell the student after the live-run permission prompt. Null when everything was granted.
+ * A denial is never a dead end: Demo Replay Mode needs neither the camera nor the microphone.
+ */
+internal fun permissionOutcomeNote(granted: Map<String, Boolean>): String? {
+    val camera = granted[Manifest.permission.CAMERA] != false
+    val mic = granted[Manifest.permission.RECORD_AUDIO] != false
+    return when {
+        camera && mic -> null
+        !camera && !mic -> "Camera and microphone are off for this app, so a live run can't start. " +
+            "Turn on Demo Replay Mode to try a recorded run, or allow both in Settings."
+        !camera -> "The camera is off for this app, so a live run can't start. " +
+            "Turn on Demo Replay Mode to try a recorded run, or allow the camera in Settings."
+        else -> "The microphone is off for this app, so bounce sounds can't be timed. " +
+            "Turn on Demo Replay Mode to try a recorded run, or allow the microphone in Settings."
+    }
+}
 
 /** Live phases in which the camera feed is shown (and bound). */
 private val CAMERA_PHASES = setOf(
@@ -139,7 +160,7 @@ fun SessionApp(vm: SessionViewModel) {
     val pivotTapActive = live && state.phase == SessionPhase.CALIBRATING &&
         state.experimentType == ExperimentType.DAMPED_PENDULUM && visionStatus.imageWidthPx > 0
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
-    Surface(color = LabColors.Background, modifier = Modifier.fillMaxSize()) {
+    Surface(color = LabColors.mood(state.phase), modifier = Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -158,7 +179,8 @@ fun SessionApp(vm: SessionViewModel) {
         ) {
             if (live && state.phase in CAMERA_PHASES) {
                 CameraBackdrop(vm.camera, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(LabColors.Background.copy(alpha = 0.35f)))
+                // A wash of the step colour keeps ink text readable over the live preview.
+                Box(Modifier.fillMaxSize().background(LabColors.mood(state.phase).copy(alpha = 0.55f)))
                 VisionOverlay(visionStatus, Modifier.fillMaxSize())
             }
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -227,20 +249,27 @@ internal fun PhaseHeader(phase: SessionPhase) {
         SessionPhase.COACHING -> 4 to "Explain"
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Hand-lettered poster title; screen readers get the normal-case words.
         Text(
-            text = label,
-            style = MaterialTheme.typography.headlineMedium,
-            color = LabColors.Text,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            text = label.uppercase(Locale.ROOT),
+            style = LabType.poster,
+            color = LabColors.Ink,
+            modifier = Modifier.weight(1f).semantics {
+                heading()
+                contentDescription = label
+            },
         )
         if (step != null) {
             Text(
                 text = "Step $step of 4",
-                style = LabType.telemetry,
-                color = LabColors.TextMuted,
+                style = MaterialTheme.typography.labelLarge,
+                color = LabColors.Ink,
+                modifier = Modifier
+                    .border(2.dp, LabColors.Ink, RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }
@@ -251,10 +280,11 @@ internal fun PhaseHeader(phase: SessionPhase) {
 @Composable
 internal fun HomeScreen(state: SessionUiState, c: SessionController) {
     val context = LocalContext.current
+    var permissionNote by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        permissionNote = permissionOutcomeNote(granted)
         if (granted.values.all { it }) c.begin()
     }
-    var permissionNote by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -262,23 +292,26 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
     ) {
         Text(
             "Your Intuition vs. Nature",
-            style = MaterialTheme.typography.titleLarge,
-            color = LabColors.Prediction,
+            style = LabType.poster.copy(fontSize = 40.sp, lineHeight = 42.sp),
+            color = LabColors.Ink,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
             "Predict what will happen, watch it happen, then explore the gap. Every guess teaches something.",
             style = MaterialTheme.typography.bodyLarge,
-            color = LabColors.TextMuted,
+            color = LabColors.InkMuted,
         )
 
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ExperimentCard(
+                type = ExperimentType.BALL_BOUNCE,
                 title = "Ball bounce",
                 detail = "Drop a 40 mm ping-pong ball. How high does each bounce get?",
                 selected = state.experimentType == ExperimentType.BALL_BOUNCE,
                 onSelect = { c.selectExperiment(ExperimentType.BALL_BOUNCE) },
             )
             ExperimentCard(
+                type = ExperimentType.DAMPED_PENDULUM,
                 title = "Pendulum swing",
                 detail = "Swing an ID card on a lanyard. How do the swings shrink?",
                 selected = state.experimentType == ExperimentType.DAMPED_PENDULUM,
@@ -296,11 +329,11 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Demo Replay Mode", style = MaterialTheme.typography.titleMedium, color = LabColors.Text)
+                Text("Demo Replay Mode", style = MaterialTheme.typography.titleMedium, color = LabColors.Ink)
                 Text(
                     "Replays a recorded run through the same pipeline. No ball needed.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = LabColors.TextMuted,
+                    color = LabColors.InkMuted,
                 )
             }
             Switch(checked = state.demoMode, onCheckedChange = null)
@@ -310,7 +343,7 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
             Text(
                 it,
                 style = MaterialTheme.typography.bodyMedium,
-                color = LabColors.Warning,
+                color = LabColors.Ink,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -335,21 +368,22 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
 }
 
 @Composable
-private fun ExperimentCard(title: String, detail: String, selected: Boolean, onSelect: () -> Unit) {
+private fun ExperimentCard(type: ExperimentType, title: String, detail: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .clipCard(highlight = selected)
+            .heightIn(min = 96.dp)
+            .clipCard(highlight = selected, fill = LabColors.experiment(type))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = LabColors.Text)
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted)
+        ExperimentDoodle(type, Modifier.size(76.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(title.uppercase(Locale.ROOT), style = MaterialTheme.typography.titleMedium, color = LabColors.Ink, modifier = Modifier.semantics { contentDescription = title })
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = LabColors.InkMuted)
         }
+        RadioButton(selected = selected, onClick = null)
     }
 }
 
@@ -387,7 +421,7 @@ internal fun CalibrateScreen(
                     "Hold the phone upright with the pivot and the whole swing in view. Hold the badge still, facing the camera."
                 },
                 style = MaterialTheme.typography.bodyLarge,
-                color = LabColors.Text,
+                color = LabColors.Ink,
             )
             VisionCalibrationCard(state, vision)
         }
@@ -433,9 +467,10 @@ private fun TiltIndicator(horizon: Horizon, available: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val color = if (tilted) LabColors.Warning else LabColors.Measured
+        val color = if (tilted) LabColors.Tomato else LabColors.Ink
         Canvas(Modifier.size(56.dp)) {
-            drawCircle(LabColors.Grid, radius = size.minDimension / 2f)
+            drawCircle(LabColors.Paper, radius = size.minDimension / 2f)
+            drawCircle(LabColors.Ink, radius = size.minDimension / 2f - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             rotate(horizon.overlayRotationDeg) {
                 drawLine(
                     color,
@@ -448,7 +483,7 @@ private fun TiltIndicator(horizon: Horizon, available: Boolean) {
             val dy = (horizon.pitchDeg / 45f).coerceIn(-1f, 1f) * size.height * 0.35f
             drawCircle(color, radius = 5.dp.toPx(), center = Offset(size.width / 2f, size.height / 2f + dy))
         }
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = if (tilted) LabColors.Warning else LabColors.Text)
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = if (tilted) FontWeight.Bold else FontWeight.Normal, color = LabColors.Ink)
     }
 }
 
@@ -468,7 +503,7 @@ internal fun PredictScreen(state: SessionUiState, c: SessionController) {
         Text(
             if (bounce) "Before you let go: how will the bounces change over time?" else "Before you let go: how will the swings change over time?",
             style = MaterialTheme.typography.bodyLarge,
-            color = LabColors.Text,
+            color = LabColors.Ink,
         )
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -492,8 +527,7 @@ internal fun PredictScreen(state: SessionUiState, c: SessionController) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1.1f)
-                .clipCard()
-                .background(LabColors.Background.copy(alpha = if (state.demoMode) 1f else 0.25f)),
+                .clipPanel(alpha = if (state.demoMode) 1f else 0.35f),
         )
 
         // Accessible alternative to drawing: one slider sets a geometric prediction.
@@ -502,7 +536,7 @@ internal fun PredictScreen(state: SessionUiState, c: SessionController) {
             Text(
                 if (bounce) "Or choose: each bounce reaches $pct% of the one before" else "Or choose: each swing keeps $pct% of the one before",
                 style = MaterialTheme.typography.bodyMedium,
-                color = LabColors.Text,
+                color = LabColors.Ink,
             )
             Slider(
                 value = keep,
@@ -531,7 +565,7 @@ internal fun PredictScreen(state: SessionUiState, c: SessionController) {
             Text(
                 "Draw, tap or choose a prediction first. Any guess counts.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = LabColors.TextMuted,
+                color = LabColors.InkMuted,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -544,7 +578,7 @@ private fun MassProbe(answer: MassProbeAnswer?, bounce: Boolean, onAnswer: (Mass
         Text(
             if (bounce) "Quick check: a ball twice as heavy would fall…" else "Quick check: a bob twice as heavy would swing…",
             style = MaterialTheme.typography.bodyMedium,
-            color = LabColors.Text,
+            color = LabColors.Ink,
         )
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
@@ -575,7 +609,7 @@ internal fun CaptureScreen(state: SessionUiState, c: SessionController, vision: 
             CaptureReplayView(
                 type = state.experimentType,
                 snapshot = snap,
-                modifier = Modifier.fillMaxWidth().weight(1f).clipCard(),
+                modifier = Modifier.fillMaxWidth().weight(1f).clipPanel(),
             )
         } else {
             Text(
@@ -585,7 +619,7 @@ internal fun CaptureScreen(state: SessionUiState, c: SessionController, vision: 
                     "Let go now. Tap Done after a few swings."
                 },
                 style = MaterialTheme.typography.titleLarge,
-                color = LabColors.Text,
+                color = LabColors.Ink,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(Modifier.weight(1f))
@@ -615,7 +649,7 @@ private fun Telemetry(snap: CaptureSnapshot) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clipCard()
+            .clipPanel()
             .padding(12.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
@@ -638,22 +672,22 @@ private fun VisionCalibrationCard(state: SessionUiState, vision: LiveVision.Stat
     ) {
         when {
             lock != null -> {
-                Text("Scale locked", style = MaterialTheme.typography.titleMedium, color = LabColors.Measured)
+                Text("Scale locked", style = MaterialTheme.typography.titleMedium, color = LabColors.Ink)
                 val pend = (progress as? InPlaneAutoCalibrator.Progress.Locked)?.pendulum
                 Text(
                     "${lock.pxPerMeter.roundToInt()} pixels per metre from the ${lock.referenceObjectMm.roundToInt()} mm reference" +
                         (pend?.let { String.format(Locale.US, ". Pendulum length %.2f m.", it.lengthM) } ?: "."),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LabColors.Text,
+                    color = LabColors.Ink,
                 )
             }
             vision.frames == 0 -> Text(
                 "Waiting for the camera…",
                 style = MaterialTheme.typography.bodyLarge,
-                color = LabColors.TextMuted,
+                color = LabColors.InkMuted,
             )
             progress is InPlaneAutoCalibrator.Progress.Collecting -> {
-                Text(progress.hint, style = MaterialTheme.typography.titleMedium, color = LabColors.Text)
+                Text(progress.hint, style = MaterialTheme.typography.titleMedium, color = LabColors.Ink)
                 LinearProgressIndicator(
                     progress = { progress.fraction },
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Calibration progress" },
@@ -662,7 +696,7 @@ private fun VisionCalibrationCard(state: SessionUiState, vision: LiveVision.Stat
                     Text(
                         "Tap the camera view where the lanyard is held.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = LabColors.Prediction,
+                        color = LabColors.Ink,
                     )
                 }
             }
@@ -677,7 +711,7 @@ private fun VisionHud(vision: LiveVision.Status) {
     Text(
         "vision  ${vision.hudLine}",
         style = LabType.telemetry,
-        color = LabColors.TextMuted,
+        color = LabColors.InkMuted,
         modifier = Modifier.semantics { contentDescription = "Vision backend: ${vision.delegate?.hudLabel ?: vision.hudLine}" },
     )
 }
@@ -691,12 +725,12 @@ private fun WorkingScreen(message: String) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CircularProgressIndicator(color = LabColors.Measured)
+        CircularProgressIndicator(color = LabColors.Ink)
         Spacer(Modifier.height(16.dp))
         Text(
             message,
             style = MaterialTheme.typography.bodyLarge,
-            color = LabColors.Text,
+            color = LabColors.Ink,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
@@ -732,7 +766,7 @@ internal fun CoachingScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clipCard()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clipPanel()) {
             frozen?.let {
                 Image(
                     bitmap = it,
@@ -757,7 +791,8 @@ internal fun CoachingScreen(
         Button(
             onClick = if (playing) onStopSound else onPlay,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = LabColors.Prediction, contentColor = LabColors.Background),
+            colors = ButtonDefaults.buttonColors(containerColor = LabColors.Paper, contentColor = LabColors.Ink),
+            border = androidx.compose.foundation.BorderStroke(2.dp, LabColors.Ink),
         ) {
             Text(if (playing) "Stop sound" else "Hear the Difference (headphones: left = you, right = nature)")
         }
@@ -769,20 +804,20 @@ internal fun CoachingScreen(
             Text(
                 GroundedDeterministicCoach.headline(state.language),
                 style = MaterialTheme.typography.titleLarge,
-                color = LabColors.Prediction,
+                color = LabColors.Ink,
                 modifier = Modifier.semantics { heading() },
             )
             val asPayloadLayout = reply == null || (reply.mode == CoachMode.GROUNDED_TEMPLATE && state.language == CoachLanguage.ENGLISH)
             if (asPayloadLayout) {
-                Text(payload.observation, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+                Text(payload.observation, style = MaterialTheme.typography.bodyLarge, color = LabColors.Ink)
                 payload.socraticQuestions.forEach { q ->
-                    Text("•  $q", style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+                    Text("•  $q", style = MaterialTheme.typography.bodyLarge, color = LabColors.Ink)
                 }
             } else {
-                Text(reply.text, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+                Text(reply.text, style = MaterialTheme.typography.bodyLarge, color = LabColors.Ink)
             }
             if (payload.facts.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().clipCard().padding(12.dp)) {
+                Column(Modifier.fillMaxWidth().clipPanel().padding(12.dp)) {
                     payload.facts.forEach { f ->
                         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                             Text(factLabel(f.key), style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted, modifier = Modifier.weight(1f))
@@ -795,7 +830,8 @@ internal fun CoachingScreen(
                 Text(
                     "Next: ${payload.nextStep}",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = LabColors.Measured,
+                    fontWeight = FontWeight.Bold,
+                    color = LabColors.Ink,
                 )
             }
             if (reply != null) {
@@ -816,13 +852,13 @@ internal fun CoachingScreen(
                 Text(
                     it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = LabColors.TextMuted,
+                    color = LabColors.InkMuted,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
         result.measurementWarnings.forEach {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = LabColors.TextMuted)
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = LabColors.InkMuted)
         }
         OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text("Save lab report (PDF) to share")
@@ -844,7 +880,7 @@ private fun CoachBadge(badge: String, tokensPerSecond: Double?) {
     Text(
         "$badge$speed",
         style = LabType.telemetry,
-        color = LabColors.TextMuted,
+        color = LabColors.Ink,
         modifier = Modifier.semantics { contentDescription = "Coach: $badge" },
     )
 }
@@ -880,8 +916,8 @@ internal fun factLabel(key: String): String = when (key) {
 @Composable
 private fun InfoCard(title: String, body: String) {
     Column(Modifier.fillMaxWidth().clipCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = LabColors.Measured)
-        Text(body, style = MaterialTheme.typography.bodyLarge, color = LabColors.Text)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = LabColors.Ink)
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = LabColors.Ink)
     }
 }
 
@@ -899,10 +935,14 @@ private fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick
     TextButton(onClick = onClick, modifier = modifier.heightIn(min = 56.dp)) { Text(text) }
 }
 
-private fun Modifier.clipCard(highlight: Boolean = false): Modifier = this
-    .background(LabColors.Surface.copy(alpha = 0.92f), RoundedCornerShape(14.dp))
-    .border(
-        width = if (highlight) 2.dp else 1.dp,
-        color = if (highlight) LabColors.Measured else LabColors.Grid,
-        shape = RoundedCornerShape(14.dp),
-    )
+/** Poster card: a lighter tint of the block it sits on (or its own [fill]), outlined in ink. */
+private fun Modifier.clipCard(highlight: Boolean = false, fill: Color? = null): Modifier = this
+    .background(fill ?: LabColors.Paper.copy(alpha = if (highlight) 0.9f else 0.32f), CardShape)
+    .border(width = if (highlight) 3.dp else 2.dp, color = LabColors.Ink, shape = CardShape)
+
+/** Ink panel for curves, replays and telemetry: dark, so the curve colours keep their contrast. */
+private fun Modifier.clipPanel(alpha: Float = 1f): Modifier = this
+    .background(LabColors.Background.copy(alpha = alpha), CardShape)
+    .border(width = 2.dp, color = LabColors.Ink, shape = CardShape)
+
+private val CardShape = RoundedCornerShape(18.dp)

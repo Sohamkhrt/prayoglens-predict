@@ -1,0 +1,148 @@
+# PrayogLens Predict
+
+**Guess how a ball bounces or a pendulum swings, watch nature do it, and have an offline tutor explain the gap using
+only numbers the physics actually measured.**
+
+An offline-first Predict → Observe → Explain (POE) physics lab for Android, with a zero-login web sandbox. Two
+experiments only: a 40 mm ping-pong ball bouncing (restitution) and an ID-badge lanyard pendulum (damped SHM).
+
+| | |
+| --- | --- |
+| Web sandbox (no install) | Source in [`web-sandbox/`](web-sandbox/). Not deployed to a public URL yet; run it with `cd web-sandbox && npm ci && npm run dev`, or host `npm run build` output on any static host ([deploy notes](web-sandbox/README.md#deploy)). |
+| Android APK | No release APK is published yet. Build the debug APK with the commands under [Build](#build). |
+| Progress log | [`docs/PROGRESS.md`](docs/PROGRESS.md) (every Part: files, tests, what is not verified) |
+| Measured numbers | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) |
+| Data contracts | [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
+
+![Web sandbox at 1440 px: Predict, Observe and Explain side by side](docs/screenshots/web_sandbox_1440.png)
+
+## How a run works
+
+1. **Predict.** The student draws the curve they expect (or sets "each bounce keeps X%" on a slider) and answers one
+   tap: "if it were twice as heavy, would it fall faster?"
+2. **Observe.** The phone films the motion and listens. Bounce timing comes from the microphone
+   (`:core-audio-dsp`), position from the camera (`:core-vision`), calibrated in-plane from the 40 mm ball or the
+   85.6 × 54 mm ID badge. The measured curve, the prediction and the textbook ideal are overlaid, and the curves can be
+   heard in stereo (left = prediction, right = nature).
+3. **Explain.** `:core-physics` computes g, restitution e, energy loss, damping γ and period deterministically. A
+   diagnoser names the gap ("equal-steps expectation", "no-loss expectation", "wide-swing effect", …) and builds a
+   grounded, shame-free Socratic payload. A small on-device language model may paraphrase it; every number it says is
+   checked against the solver output (±2%) before text-to-speech, and on any mismatch the template text is used instead.
+
+## Architecture: two-phase memory handoff
+
+Vision and the language model never hold memory at the same time. The session state machine is
+`IDLE → CALIBRATING → PREDICTING → CAPTURING → RELEASING_VISION → REASONING_SLM → COACHING`.
+
+```mermaid
+flowchart LR
+    subgraph A["Phase A: perception (camera + mic)"]
+        CAM["CameraX analyzer<br/>delegate cascade NPU → GPU → XNNPACK → HSV+Kalman CPU"]
+        MIC["AudioRecord<br/>AcousticBounceDetector (Δt timing)"]
+        CAM --> REC["CaptureRecording<br/>track + impacts"]
+        MIC --> REC
+    end
+    REC --> PHYS["core-physics<br/>BouncePhysicsSolver / PendulumPhysicsSolver<br/>→ PhysicsResult JSON (the only numeric truth)"]
+    PHYS --> DIAG["MisconceptionDiagnoser<br/>+ SocraticPayloadBuilder<br/>→ grounded facts"]
+    DIAG --> REL["RELEASING_VISION<br/>unbind CameraX, close interpreters,<br/>log Phase A RSS"]
+    subgraph B["Phase B: reasoning (no camera in memory)"]
+        SLM["SlmEngine.load()<br/>LiteRT-LM .litertlm (optional)"]
+        GUARD["NumericHallucinationGuardrail<br/>every number ±2% of a fact"]
+        TPL["Grounded template coach<br/>(instant fallback)"]
+        SLM --> GUARD
+        GUARD -- "mismatch / no model / thermal" --> TPL
+    end
+    REL --> SLM
+    GUARD -- "verified" --> TTS["Offline TTS / on-screen coach<br/>EN / हि"]
+    TPL --> TTS
+```
+
+`PhaseHandoffCoordinator` enforces the order (vision closed before `SlmEngine.load()`), and
+`PhaseHandoffTest` in `:app` checks it. Modules: `:core-physics` (pure JVM, contracts + solvers), `:core-audio-dsp`,
+`:core-vision`, `:core-slm`, `:app` (Compose).
+
+## Verified benchmarks
+
+Every row below is copied from [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md), which says which test or script measured
+it. All of these were measured on a JVM or in Chromium against the deterministic fixtures in `fixtures/`; none were
+measured on a phone yet.
+
+| Quantity | Truth | Measured | Error |
+| --- | --- | --- | --- |
+| e, audio only | 0.78 | 0.7800 | < 0.001% |
+| e, vision only | 0.78 | 0.7800 | < 0.01% |
+| g, bounce (fused) | 9.81 | 9.832 | +0.22% |
+| g, pendulum 28° | 9.81 | 9.809 | −0.01% |
+| g, pendulum 10° | 9.81 | 9.811 | +0.01% |
+| damping γ, 28° / 10° | 0.040 | 0.0398 / 0.0394 | −0.4% / −1.6% |
+| release angle | 28° / 10° | 28.02° / 10.02° | 0.02° |
+
+- Acoustic timing on tile: 5 of 5 impacts detected, 0 false positives, Δt error ≤ 0.040 ms (budget 8 ms).
+- Soft carpet: 1 of 4 impacts heard, 0 false positives; the camera fallback still gives e = 0.5511 (truth 0.55).
+- Grounded template coach: < 10 ms (asserted in `GuardedCoachTest`). Guardrail: 34 tests.
+- Web sandbox: the TypeScript port matches the Kotlin solvers (worst relative difference 3.5e-16 over 52 parity
+  checks); 0 console errors and 0 WCAG 2.1 A/AA/AAA axe violations at 320 px and 1440 px.
+- Tests: `:core-physics` 58, `:core-audio-dsp` 38, `:core-vision` 34 × 2, `:core-slm` 45, `:app` 90, web Vitest 82,
+  web Playwright 7.
+- **Not measured yet:** on-device model speed (tokens/s, load time), Phase A/B memory on a phone, and the 15-cycle
+  stress run (`scripts/stress_test_adb.sh`; its block in `docs/BENCHMARKS.md` says "No run recorded yet").
+
+## Limitations and guardrails
+
+- **Sunlight glare.** No vision model ships yet (`assets/models/ball_badge_int8.tflite` is specified but absent), so
+  live runs use the colour-and-shape CPU fallback (`CV_FALLBACK`). It looks for an orange or white ball and a white
+  badge; strong sunlight or glare that washes those colours out can lose the track. Not tested outdoors.
+- **Soft-carpet acoustics.** Carpet muffles bounce sounds. On the carpet fixture the detector hears only the first of
+  four impacts, so timing-based restitution is unavailable and the solver uses the camera arcs instead (it says so on
+  screen). With no calibrated camera track as well, the solver abstains rather than guessing.
+- **Offline Hindi pack.** Hindi speech uses Android's own offline `SpeechRecognizer` and `TextToSpeech`. The Hindi
+  language pack must be installed on the phone beforehand; without it voice falls back to on-screen text and typed
+  answers. English and Hindi templates both pass the numeric guardrail in tests; neither voice path is verified on a phone.
+- **Abstention.** When the fit is poor (confidence < 0.5) the solver returns no numbers and the coach says so, with no
+  digits in its text.
+- **Large angles.** Above 15° the small-angle formula 2π√(L/g) is flagged rather than trusted (28° run: 1.1% longer).
+- **Unverified on hardware.** Camera binding, real frame rates, the NPU/GPU/XNNPACK delegates and the model runtime
+  compile against the real APIs and are covered by JVM tests with synthetic frames, but have not run on a phone.
+
+## AI and model transparency
+
+- **Numbers never come from AI.** g, e, energy loss, damping, period, release angle and every residual are computed
+  by deterministic least-squares code in `:core-physics` (and its TypeScript port in the web sandbox).
+- **Language model (optional, not shipped).** `:core-slm` can run a user-sideloaded, quantized
+  Qwen2.5-1.5B-Instruct `.litertlm` file through Google LiteRT-LM (`litertlm-android` 0.19.1), on-device only. Put it
+  in `/Android/data/<package>/files/models/`. No model is bundled with the app or the repository; without one, the
+  grounded template coach is used. Its only input is the grounded `SocraticPromptPayload`, and every numeric token it
+  produces must match a grounded fact within ±2% (`NumericHallucinationGuardrail`) or the template is shown instead.
+- **Vision model (optional, not shipped).** `:core-vision` can load an int8 `.tflite` detector through LiteRT 1.4.2
+  with NPU → GPU → XNNPACK delegates; today the model-free HSV + Kalman tracker does the work.
+- **Speech.** Android's built-in offline speech recognition and text-to-speech; no cloud speech service.
+- **Web sandbox.** Runs no model at all; the coach text is the grounded template.
+- **Network.** The Android app declares no `INTERNET` permission (its runtime permissions are only `CAMERA` and
+  `RECORD_AUDIO`), so it cannot send data anywhere. The web sandbox makes no requests after loading and ships a `default-src 'self'` Content-Security-Policy.
+- **How this was built.** Much of the code and documentation was written with the help of Claude Code (Anthropic),
+  following the rules in [`CLAUDE.md`](CLAUDE.md).
+
+## Build
+
+Android (JDK 21, Android SDK platform 35):
+
+```bash
+cd android
+./gradlew :core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug assembleDebug
+# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`android/gradle.properties` pins `org.gradle.java.home` to the Windows Android Studio JBR used to develop this. On
+another machine, override it: `./gradlew -Dorg.gradle.java.home=/path/to/jdk-21 …`.
+
+Web sandbox (Node ≥ 20.19):
+
+```bash
+cd web-sandbox
+npm ci && npm run typecheck && npm run test && npm run e2e
+```
+
+Fixtures: `python fixtures/generate_fixtures.py` (numpy, fixed seed) regenerates `fixtures/`.
+
+Demo without a ball: turn on **Demo Replay Mode** on the home screen; it replays the recorded fixtures through the
+same pipeline, with no camera or microphone needed.

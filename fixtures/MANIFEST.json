@@ -17,6 +17,14 @@
   "pendulum_small_angle.json": {
    "bytes": 52919,
    "sha256": "b41993c006a21189dd9ac16ca86cb268267af0bf92ecd89eaebeccfa80e00d4f"
+  },
+  "bounce_pingpong_carpet.wav": {
+   "bytes": 189164,
+   "sha256": "452aa4d095f294ad2d28140388d006256c61a25325c3ef8fa8fe90b8aa7c8a42"
+  },
+  "bounce_pingpong_carpet_trajectory.json": {
+   "bytes": 10968,
+   "sha256": "18b44330cc28108a0795bdf909f9df1c9e41531c59f53950b8d718de37702b67"
   }
  }
 }
