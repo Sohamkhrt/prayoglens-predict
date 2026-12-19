@@ -8,10 +8,14 @@ import { fromKeepFraction } from "./sketch/sketchMath";
 import { ExplainPanel, type WhatIf } from "./ui/ExplainPanel";
 import { ObservePanel } from "./ui/ObservePanel";
 import { PredictPanel, type PredictionState } from "./ui/PredictPanel";
+import { QuestionPanel } from "./ui/QuestionPanel";
 
-type Route = "lab" | "benchmarks";
+type Route = "lab" | "question" | "benchmarks";
 
-const routeOf = (hash: string): Route => (hash.replace(/^#\/?/, "") === "benchmarks" ? "benchmarks" : "lab");
+const routeOf = (hash: string): Route => {
+  const r = hash.replace(/^#\/?/, "");
+  return r === "benchmarks" ? "benchmarks" : r === "question" ? "question" : "lab";
+};
 
 const DEFAULT_KEEP: Record<ExperimentType, number> = { BALL_BOUNCE: 85, DAMPED_PENDULUM: 97 };
 
@@ -141,6 +145,9 @@ export function App() {
           <a href="#/" aria-current={route === "lab" ? "page" : undefined} className="navlink">
             Lab
           </a>
+          <a href="#/question" aria-current={route === "question" ? "page" : undefined} className="navlink">
+            Solve a question
+          </a>
           <a href="#/benchmarks" aria-current={route === "benchmarks" ? "page" : undefined} className="navlink">
             Benchmarks
           </a>
@@ -149,6 +156,8 @@ export function App() {
       <main id="main">
         {route === "benchmarks" ? (
           <BenchmarksPage />
+        ) : route === "question" ? (
+          <QuestionPanel />
         ) : (
           <>
             <div className="experiments" role="group" aria-label="Experiment">

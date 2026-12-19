@@ -29,6 +29,15 @@ experiments only: a 40 mm ping-pong ball bouncing (restitution) and an ID-badge 
    grounded, shame-free Socratic payload. A small on-device language model may paraphrase it; every number it says is
    checked against the solver output (±2%) before text-to-speech, and on any mismatch the template text is used instead.
 
+### Scan a question
+
+Photograph a ball-bounce or pendulum problem from a textbook (or type it in the web sandbox under **Solve a
+question**). On-device OCR (bundled ML Kit, no internet permission) reads it, and a deterministic parser picks out the
+values. The same physics code then draws a labelled diagram, animates the motion, and shows the worked answer and the
+"Intuition vs. Nature" explanation. Each answer is replayed through the lab solvers and must agree within 2%.
+Questions outside the two experiments, unclear photos and missing values each get an honest message, and every value
+can be edited. Screenshots: `docs/screenshots/11_scan_solved_bounce.png`, `12_scan_solved_pendulum.png`.
+
 ## Architecture: two-phase memory handoff
 
 Vision and the language model never hold memory at the same time. The session state machine is

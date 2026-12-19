@@ -531,3 +531,59 @@ yet (public sandbox URL, release APK, bundled models, phone measurements) are st
 
 ### Still open (needs the owner or a phone)
 Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only measurements listed in `docs/AUDIT.md`.
+
+## Round 2 feature — Scan a question ✅ (2026-12-19)
+
+A student photographs (or types) a textbook ball-bounce or pendulum problem and gets a labelled diagram, an animated
+simulation, the worked answer, and the "Intuition vs. Nature" explanation. Everything stays offline.
+
+### How it works
+1. **Read.** Android: system camera (`TakePicture` into `cache/scans/`) or the photo picker, then bundled ML Kit Latin
+   text recognition (`com.google.mlkit:text-recognition:16.0.1`, model inside the APK). The OCR reader is closed
+   before the coach runs, so vision and the SLM never hold memory together. ML Kit's transport library declares
+   `INTERNET`/`ACCESS_NETWORK_STATE`; both are removed with `tools:node="remove"` and a Robolectric test checks the
+   merged manifest. Web: a typed-question box (`#/question`).
+2. **Parse** (`QuestionParser`, deterministic): fixes common OCR slips (O→0, l→1, decimal commas), refuses topics
+   outside the two experiments (projectiles, circuits, …), picks bounce or pendulum by keywords, and extracts h₀, h₁, e,
+   n, L, θ₀, T, γ, t, m and g with the source text for each value. Confidence = OCR confidence × parse score; below 0.6
+   the student is asked to check the values first.
+3. **Solve** (`TextbookSolver`): matched problem types give the closed-form answer with worked steps; partial
+   questions fall back to the tutor path, which shows only what the given values imply and never invents an answer.
+4. **Cross-check.** Every bounce answer is replayed as a synthetic recording through `BouncePhysicsSolver`, and every
+   pendulum answer as an RK4 swing through `PendulumPhysicsSolver`. They must agree within 2%.
+5. **Coach.** The payload's facts come only from solver numbers. The grounded template is the default. The on-device
+   model is used only if the device allows it, and any number it says is checked by `NumericHallucinationGuardrail`
+   (±2%) before it is shown or spoken.
+6. **Honest fallbacks.** Unsupported topics, unreadable photos, missing values and low OCR confidence each get a plain
+   message. The student can edit every value, the experiment and the goals, or type the question instead.
+
+### Files
+- Shared corpus: `fixtures/textbook_questions.json` (17 questions; read by both the Kotlin and the TypeScript tests).
+- `:core-physics`: `com/prayoglens/textbook/` `TextbookModel.kt`, `QuestionParser.kt`, `TextbookKinematics.kt`,
+  `TextbookSolver.kt`. Tests: `TextbookCorpus.kt`, `QuestionParserTest.kt`, `TextbookSolverTest.kt`.
+- `:core-slm` test: `ScannedQuestionCoachTest.kt`.
+- `:app`: `scan/ScanController.kt`, `scan/MlKitQuestionReader.kt`, `ui/ScanScreens.kt`, `ui/ScanSimulation.kt`,
+  `session/SessionViewModel.kt`, `ui/SessionScreens.kt` (home-screen entry card), `AndroidManifest.xml`,
+  `res/xml/file_paths.xml`, `build.gradle.kts`, `gradle/libs.versions.toml`. Tests: `ScanControllerTest.kt`,
+  `ScanScreenTest.kt`, `ScanScreenshotTest.kt`, `ScanTestSupport.kt`.
+- Screenshots: `docs/screenshots/10_scan_start.png` … `14_scan_unsupported.png`, `web_question_bounce.png`,
+  `web_question_pendulum.png`.
+- Web sandbox: `src/textbook/textbook.ts` (TypeScript port), `src/ui/QuestionPanel.tsx`, `src/App.tsx` (new route and nav
+  link), `src/styles.css`, `tests/textbook.test.ts`, `e2e/sandbox.spec.ts`.
+
+### Test metrics
+- Gradle gate (`:core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug
+  assembleDebug`): BUILD SUCCESSFUL, 363 test cases, 0 failures (`:core-physics` 106, `:core-audio-dsp` 38,
+  `:core-vision` 34 × 2, `:core-slm` 47, `:app` 104). Lint 0 errors (warnings unchanged from Part 8).
+- The debug APK is 140.5 MB, up from 97.3 MB. The bundled OCR model and its native libraries for four ABIs make up most
+  of the increase. An arm64-only release split would remove most of it.
+- Web sandbox:
+  - typecheck clean.
+  - Vitest: 6 files, 117 tests passed. 35 of them are the shared-corpus parity tests.
+  - Build: 401 KB JS (126 KB gzip).
+  - Playwright + axe: 9 passed. 0 axe violations and no horizontal overflow at 390 px and 1280 px.
+
+### Not verified
+- No real-phone OCR run yet. ML Kit has only been checked in the build: it is bundled and the manifest has no
+  INTERNET permission. The camera intent and recognition on real textbook photos still need a phone.
+- Recognition accuracy on handwriting, and on printed text that is curved or in low light, has not been measured.
