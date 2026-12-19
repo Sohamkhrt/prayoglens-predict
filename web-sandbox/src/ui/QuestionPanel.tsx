@@ -20,6 +20,10 @@ import {
   type Quantity,
   type TextbookSolution,
 } from "../textbook/textbook";
+import { extract } from "../ncert/extract";
+import { solveThroughBridge } from "../ncert/bridge";
+import type { BridgeResult } from "../ncert/types";
+import { NcertPanel } from "./NcertPanel";
 import { curveAt, drawAxes, drawCurve, drawPlayhead, frameFor, prepareCanvas } from "./draw";
 import { FLOOR, IDEAL, INK, INK_MUTED, NATURE, PREDICTION } from "./theme";
 
@@ -36,6 +40,9 @@ export const SAMPLE_QUESTIONS: { label: string; text: string }[] = [
     label: "Bounce: total distance",
     text: "A ball falls from 5 m and loses 36% of its energy at each bounce. Find the total distance travelled by the ball before it comes to rest. (Take g = 10 m/s2)",
   },
+  { label: "NCERT: braking car", text: "A car moving at 20 m/s is brought to rest by applying brakes with a retardation of 4 m/s². Find the distance covered before it stops." },
+  { label: "NCERT: projectile range", text: "A ball is thrown with a speed of 20 m/s at an angle of 30° above the horizontal. Find the time of flight and the range. (Take g = 9.8 m/s²)" },
+  { label: "NCERT: concave mirror", text: "An object is placed 30 cm in front of a concave mirror of focal length 10 cm. Find the image distance and the magnification." },
 ];
 
 const ALL_QUANTITIES = Object.keys(QUANTITY_LABEL) as Quantity[];
@@ -436,6 +443,8 @@ export function QuestionPanel() {
   const [fields, setFields] = useState<Partial<Record<Quantity, string>>>(initial.parsed === null ? {} : initial.saved.fields);
   const [goals, setGoals] = useState<Goal[]>(initial.parsed === null ? [] : initial.saved.goals);
   const [solution, setSolution] = useState<TextbookSolution | null>(initial.solution);
+  // Class 9-12 questions go through the NCERT reader, deterministic solver and animation player.
+  const [ncert, setNcert] = useState<BridgeResult | null>(null);
 
   useEffect(() => {
     writeStored("question", { text, read: parsed !== null, experiment, fields, goals, solved: solution !== null } satisfies SavedQuestion);
@@ -443,6 +452,21 @@ export function QuestionPanel() {
 
   const read = (raw: string) => {
     const q = parseQuestion(raw);
+    // Lab questions (bounce / damped pendulum) keep the original path; anything else is tried as NCERT.
+    if (!(q.experiment !== null && q.status === "READY")) {
+      const spec = extract(raw);
+      if (spec !== null) {
+        const out = solveThroughBridge(spec);
+        setNcert(out);
+        if (out.kind === "solved") {
+          setParsed(null); setSolution(null); setFields({}); setGoals([]);
+          return;
+        }
+        toast(out.message, "info");
+        return;
+      }
+    }
+    setNcert(null);
     setParsed(q);
     setExperiment(q.experiment ?? "BALL_BOUNCE");
     setFields(valuesOf(q));
@@ -453,6 +477,7 @@ export function QuestionPanel() {
   };
 
   const clear = () => {
+    setNcert(null);
     setText("");
     setParsed(null);
     setFields({});
@@ -515,6 +540,11 @@ export function QuestionPanel() {
           </button>
         ))}
       </div>
+
+      {ncert !== null && ncert.kind !== "solved" && (
+        <p className="status" role="status">{ncert.message}</p>
+      )}
+      {ncert !== null && ncert.kind === "solved" && <NcertPanel solution={ncert.solution} scene={ncert.scene} />}
 
       {parsed !== null && (
         <div aria-live="polite">

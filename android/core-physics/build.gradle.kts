@@ -27,4 +27,8 @@ tasks.test {
     useJUnitPlatform()
     // Tests read golden files from the repo-level fixtures/ directory.
     systemProperty("prayog.fixtures", rootProject.projectDir.resolve("../fixtures").canonicalPath)
+    // NcertGoldenExportTest: digests of every corpus scene, read by web-sandbox/tests/ncertParity.test.ts.
+    // Refresh with -PwriteGolden; without the flag the test fails when the file is stale.
+    systemProperty("prayog.golden", rootProject.projectDir.resolve("../web-sandbox/src/data").canonicalPath)
+    systemProperty("prayog.golden.write", (project.findProperty("writeGolden") != null).toString())
 }
