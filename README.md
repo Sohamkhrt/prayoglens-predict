@@ -36,7 +36,7 @@ question**). On-device OCR (bundled ML Kit, no internet permission) reads it, an
 values. The same physics code then draws a labelled diagram, animates the motion, and shows the worked answer and the
 "Intuition vs. Nature" explanation. Each answer is replayed through the lab solvers and must agree within 2%.
 Questions outside the two experiments, unclear photos and missing values each get an honest message, and every value
-can be edited. Screenshots: `docs/screenshots/11_scan_solved_bounce.png`, `12_scan_solved_pendulum.png`.
+can be edited. Screenshots: `docs/screenshots/21_scan_solved_bounce.png`, `22_scan_solved_pendulum.png`.
 
 ## Architecture: two-phase memory handoff
 
