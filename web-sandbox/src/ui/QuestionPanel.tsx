@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ExperimentType } from "../contracts";
+import { EXPERIMENT_TYPES, type ExperimentType } from "../contracts";
+import { isRecord, readStored, writeStored, type Validator } from "../lib/storage";
+import { useToast } from "./Toast";
 import {
   GOAL_TITLE,
   QUANTITY_LABEL,
@@ -376,13 +378,68 @@ function SolutionView({ solution }: { solution: TextbookSolution }) {
   );
 }
 
+interface SavedQuestion {
+  text: string;
+  read: boolean;
+  experiment: ExperimentType;
+  fields: Partial<Record<Quantity, string>>;
+  goals: Goal[];
+  solved: boolean;
+}
+
+const EMPTY_QUESTION: SavedQuestion = { text: "", read: false, experiment: "BALL_BOUNCE", fields: {}, goals: [], solved: false };
+
+const validateSaved: Validator<SavedQuestion> = (v) => {
+  if (!isRecord(v) || typeof v.text !== "string" || v.text.length > 4000) return null;
+  const experiment = EXPERIMENT_TYPES.includes(v.experiment as ExperimentType) ? (v.experiment as ExperimentType) : "BALL_BOUNCE";
+  const fields: Partial<Record<Quantity, string>> = {};
+  if (isRecord(v.fields)) {
+    for (const k of ALL_QUANTITIES) {
+      const f = v.fields[k];
+      if (typeof f === "string" && f.length <= 24) fields[k] = f;
+    }
+  }
+  const goals = Array.isArray(v.goals) ? v.goals.filter((g): g is Goal => ALL_GOALS.includes(g as Goal)) : [];
+  return { text: v.text, read: v.read === true, experiment, fields, goals, solved: v.solved === true };
+};
+
+function editedFrom(parsed: ParsedQuestion | null, experiment: ExperimentType, fields: Partial<Record<Quantity, string>>, goals: Goal[]) {
+  if (parsed === null || parsed.status === "UNREADABLE") return null;
+  const values: Partial<Record<Quantity, number>> = {};
+  for (const [k, v] of Object.entries(fields) as [Quantity, string][]) {
+    const n = Number(v.trim().replace(",", "."));
+    if (v.trim() !== "" && Number.isFinite(n) && quantityBelongs(k, experiment)) values[k] = n;
+  }
+  return editQuestion(parsed, experiment, values, goals.filter((g) => goalExperiment(g) === experiment));
+}
+
+const isBadNumber = (v: string): boolean => {
+  const t = v.trim();
+  return t !== "" && !Number.isFinite(Number(t.replace(",", ".")));
+};
+
+/** The saved question is re-read from its text on load, then the user's edits are laid back on top. */
+function restoreQuestion() {
+  const saved = readStored("question", validateSaved) ?? EMPTY_QUESTION;
+  const parsed = saved.read && saved.text.trim() !== "" ? parseQuestion(saved.text) : null;
+  const edited = parsed === null ? null : editedFrom(parsed, saved.experiment, saved.fields, saved.goals);
+  const solution = saved.solved && edited !== null && canSolve(edited) ? solveQuestion(edited) : null;
+  return { saved, parsed, solution };
+}
+
 export function QuestionPanel() {
-  const [text, setText] = useState("");
-  const [parsed, setParsed] = useState<ParsedQuestion | null>(null);
-  const [experiment, setExperiment] = useState<ExperimentType>("BALL_BOUNCE");
-  const [fields, setFields] = useState<Partial<Record<Quantity, string>>>({});
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [solution, setSolution] = useState<TextbookSolution | null>(null);
+  const [initial] = useState(restoreQuestion);
+  const { toast } = useToast();
+  const [text, setText] = useState(initial.saved.text);
+  const [parsed, setParsed] = useState<ParsedQuestion | null>(initial.parsed);
+  const [experiment, setExperiment] = useState<ExperimentType>(initial.parsed === null ? "BALL_BOUNCE" : initial.saved.experiment);
+  const [fields, setFields] = useState<Partial<Record<Quantity, string>>>(initial.parsed === null ? {} : initial.saved.fields);
+  const [goals, setGoals] = useState<Goal[]>(initial.parsed === null ? [] : initial.saved.goals);
+  const [solution, setSolution] = useState<TextbookSolution | null>(initial.solution);
+
+  useEffect(() => {
+    writeStored("question", { text, read: parsed !== null, experiment, fields, goals, solved: solution !== null } satisfies SavedQuestion);
+  }, [text, parsed, experiment, fields, goals, solution]);
 
   const read = (raw: string) => {
     const q = parseQuestion(raw);
@@ -390,18 +447,22 @@ export function QuestionPanel() {
     setExperiment(q.experiment ?? "BALL_BOUNCE");
     setFields(valuesOf(q));
     setGoals(q.goals);
-    setSolution(q.status === "READY" && !isLowConfidence(q) ? solveQuestion(q) : null);
+    const solved = q.status === "READY" && !isLowConfidence(q);
+    setSolution(solved ? solveQuestion(q) : null);
+    if (q.status === "UNREADABLE" || q.status === "UNSUPPORTED") toast("I could not solve that one. See the note below the question.", "info");
   };
 
-  const edited = useMemo(() => {
-    if (parsed === null || parsed.status === "UNREADABLE") return null;
-    const values: Partial<Record<Quantity, number>> = {};
-    for (const [k, v] of Object.entries(fields) as [Quantity, string][]) {
-      const n = Number(v.trim().replace(",", "."));
-      if (v.trim() !== "" && Number.isFinite(n) && quantityBelongs(k, experiment)) values[k] = n;
-    }
-    return editQuestion(parsed, experiment, values, goals.filter((g) => goalExperiment(g) === experiment));
-  }, [parsed, experiment, fields, goals]);
+  const clear = () => {
+    setText("");
+    setParsed(null);
+    setFields({});
+    setGoals([]);
+    setSolution(null);
+    setExperiment("BALL_BOUNCE");
+    toast("Question cleared.", "info");
+  };
+
+  const edited = useMemo(() => editedFrom(parsed, experiment, fields, goals), [parsed, experiment, fields, goals]);
 
   const solvable = edited !== null && canSolve(edited);
 
@@ -426,12 +487,18 @@ export function QuestionPanel() {
         rows={4}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        maxLength={2000}
         placeholder="A ball is dropped from a height of 2 m with e = 0.8. Find the height after the third bounce."
       />
       <div className="row">
         <button type="button" className="btn primary" onClick={() => read(text)} disabled={text.trim() === ""}>
           Read question
         </button>
+        {text !== "" || parsed !== null ? (
+          <button type="button" className="btn secondary" onClick={clear}>
+            Clear
+          </button>
+        ) : null}
       </div>
       <div className="row" role="group" aria-label="Sample questions">
         {SAMPLE_QUESTIONS.map((q) => (
@@ -485,8 +552,14 @@ export function QuestionPanel() {
                     inputMode="decimal"
                     value={fields[k] ?? ""}
                     onChange={(e) => setFields((f) => ({ ...f, [k]: e.target.value }))}
-                    aria-describedby={source ? `src-${k}` : undefined}
+                    aria-invalid={isBadNumber(fields[k] ?? "") || undefined}
+                    aria-describedby={[source ? `src-${k}` : "", isBadNumber(fields[k] ?? "") ? `err-${k}` : ""].filter(Boolean).join(" ") || undefined}
                   />
+                  {isBadNumber(fields[k] ?? "") && (
+                    <span id={`err-${k}`} className="small field-error" role="alert">
+                      Enter a number, such as 2 or 0.8.
+                    </span>
+                  )}
                   {source && (
                     <span id={`src-${k}`} className="small source">
                       read from “{source}”

@@ -191,3 +191,79 @@ for (const width of [1280, 390]) {
     expect(external).toEqual([]);
   });
 }
+
+test("a refresh keeps the prediction, the finished run and the sound setting", async ({ page }) => {
+  const w = watch(page);
+  await page.goto("/");
+  await page.getByRole("slider").fill("40");
+  await page.getByRole("button", { name: /^Sound on/ }).click();
+  await runToResult(page);
+  await page.reload();
+  await expect(page.getByRole("slider")).toHaveValue("40");
+  await expect(page.getByRole("button", { name: /^Sound off/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible();
+  expect(w.problems).toEqual([]);
+});
+
+test("the question and its solution survive switching pages and refreshing", async ({ page }) => {
+  await page.goto("/#/question");
+  await page.getByRole("button", { name: /^Bounce: height after 3 bounces/ }).click();
+  await expect(page.getByRole("heading", { name: /answer/i }).first()).toBeVisible();
+  const text = await page.getByRole("textbox", { name: "Question" }).inputValue();
+  await page.getByRole("link", { name: "Benchmarks" }).click();
+  await page.getByRole("link", { name: "Solve a question" }).click();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue(text);
+  await expect(page.getByRole("button", { name: "Clear" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue("");
+  await expect(page.getByRole("status").filter({ hasText: "Question cleared." })).toBeVisible();
+});
+
+test("an unknown route shows the not-found page, with a way home", async ({ page }) => {
+  const w = watch(page);
+  await page.goto("/#/nope");
+  await expect(page.getByRole("heading", { level: 2, name: "Page not found" })).toBeVisible();
+  await expect(page).toHaveTitle(/Page not found/);
+  await axe(page, "not found");
+  await page.getByRole("link", { name: "Back to the Lab" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Predict" })).toBeVisible();
+  await expect(page).toHaveTitle(/^Lab/);
+  expect(w.problems).toEqual([]);
+});
+
+test("keyboard shortcuts dialog opens with ? and closes with Escape", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 2, name: "Predict" })).toBeVisible();
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeVisible();
+  await axe(page, "shortcuts dialog");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("2");
+  await expect(page.getByRole("heading", { level: 2, name: "Solve a textbook question" })).toBeVisible();
+});
+
+test("the app is installable: manifest, icons and an offline service worker", async ({ page, request }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  const manifest = await (await request.get(`/${href}`)).json();
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
+  for (const icon of manifest.icons) expect((await request.get(`/${icon.src}`)).ok(), icon.src).toBe(true);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.reload();
+  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  const keys = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("prayoglens-")));
+  expect(keys.length).toBe(1);
+});
+
+test("a first run offers a clear way to start from the Explain card", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText(/New here\?/)).toBeVisible();
+  await page.getByRole("button", { name: "Run with the current prediction" }).click();
+  const skip = page.getByRole("button", { name: "Skip to result" });
+  if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => undefined);
+  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible({ timeout: 15_000 });
+});
