@@ -133,10 +133,11 @@ jank() { # $1 = gfxinfo dump
     /^Janky frames:/ { janky = $3; pct = $4 }
     /^50th percentile:/ { p50 = $3 } /^90th percentile:/ { p90 = $3 }
     /^95th percentile:/ { p95 = $3 } /^99th percentile:/ { p99 = $3 }
-    END { printf "FR_TOTAL=%s\nFR_JANKY=%s %s\nFR_P50=%s\nFR_P90=%s\nFR_P95=%s\nFR_P99=%s\n", total+0, janky+0, pct, (p50==""?"na":p50), (p90==""?"na":p90), (p95==""?"na":p95), (p99==""?"na":p99) }' "$1"
+    END { printf "FR_TOTAL=%s\nFR_JANKY=\"%s %s\"\nFR_P50=%s\nFR_P90=%s\nFR_P95=%s\nFR_P99=%s\n", total+0, janky+0, pct, (p50==""?"na":p50), (p90==""?"na":p90), (p95==""?"na":p95), (p99==""?"na":p99) }' "$1"
 }
 
 ROWS=""
+DETAIL=""
 FAILED=0
 for e in "${EXPS[@]}"; do
   eval "$(analyse "$WORK/metrics.$e.log")"
