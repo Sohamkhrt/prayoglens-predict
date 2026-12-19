@@ -264,3 +264,7 @@ kbd { font-family: var(--font-mono); background: var(--paper); border: var(--bor
   .view, .toast, .dialog, .dialog::backdrop, .boot-bar::after, .skeleton { animation: none; }
   .navlink, .btn, .pill, .seg, .chip { transition: none; }
 }
+
+.devdata { margin-top: 12px; border-top: 2px dashed var(--line, #d8d0bd); padding-top: 8px; }
+.devdata > summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; align-items: center; }
+.observe-empty { margin: 8px 0; padding: 10px 12px; border: 2px dashed var(--ink, #14121f); border-radius: 12px; background: #fff7d6; font-weight: 600; }

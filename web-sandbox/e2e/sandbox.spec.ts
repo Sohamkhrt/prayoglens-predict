@@ -34,7 +34,7 @@ async function runToResult(page: Page) {
   await page.getByRole("button", { name: "Run the experiment" }).click();
   const skip = page.getByRole("button", { name: "Skip to result" });
   if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => undefined);
-  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Residuals (exact JSON)", { exact: true })).toBeVisible({ timeout: 15_000 });
 }
 
 for (const width of [320, 1440]) {
@@ -65,7 +65,7 @@ for (const width of [320, 1440]) {
     await runToResult(page);
     await expect(page.getByText("No-loss expectation")).toBeVisible();
     await expect(page.getByText("Your Intuition vs. Nature")).toBeVisible();
-    const residuals = await page.getByLabel("Residuals as JSON").innerText();
+    const residuals = await openResiduals(page);
     const parsed = JSON.parse(residuals) as { misconceptionCode: string; sketchRmse: number };
     expect(parsed.misconceptionCode).toBe("ENERGY_CONSERVATION_ASSUMED");
     expect(parsed.sketchRmse).toBeGreaterThan(0);
@@ -123,7 +123,7 @@ test("drawing a prediction on the canvas replaces the slider", async ({ page }) 
   await page.mouse.up();
   await expect(page.getByText("Using your drawn curve.")).toBeVisible();
   await runToResult(page);
-  const parsed = JSON.parse(await page.getByLabel("Residuals as JSON").innerText()) as { sketchRmse: number | null };
+  const parsed = JSON.parse(await openResiduals(page)) as { sketchRmse: number | null };
   expect(parsed.sketchRmse).not.toBeNull();
 });
 
@@ -230,7 +230,7 @@ test("a refresh keeps the prediction, the finished run and the sound setting", a
   await page.reload();
   await expect(page.getByRole("slider")).toHaveValue("40");
   await expect(page.getByRole("button", { name: /^Sound off/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible();
+  await expect(page.getByText("Residuals (exact JSON)", { exact: true })).toBeVisible();
   expect(w.problems).toEqual([]);
 });
 
@@ -294,5 +294,11 @@ test("a first run offers a clear way to start from the Explain card", async ({ p
   await page.getByRole("button", { name: "Run with the current prediction" }).click();
   const skip = page.getByRole("button", { name: "Skip to result" });
   if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => undefined);
-  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Residuals (exact JSON)", { exact: true })).toBeVisible({ timeout: 15_000 });
 });
+
+async function openResiduals(page: import("@playwright/test").Page): Promise<string> {
+  const pre = page.getByLabel("Residuals as JSON");
+  if (!(await pre.isVisible())) await page.getByText("Residuals (exact JSON)", { exact: true }).click();
+  return pre.innerText();
+}

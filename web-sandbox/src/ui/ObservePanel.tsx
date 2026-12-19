@@ -199,6 +199,11 @@ export function ObservePanel({
         </div>
       </fieldset>
       <p className="hint">{ds.description}</p>
+      {analysis === null ? (
+        <p className="observe-empty" role="status">
+          Nothing to watch yet. Press <strong>Run the experiment</strong> and your curve and nature's will play out here.
+        </p>
+      ) : null}
       <canvas
         ref={sceneRef}
         className="scene"

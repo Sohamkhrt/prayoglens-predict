@@ -104,15 +104,17 @@ function Explanation({ analysis, whatIfs, activeWhatIf, onWhatIf, onBack, onDown
           </ul>
         </div>
       ) : null}
-      <h3>Residuals (exact JSON)</h3>
-      <pre className="json" tabIndex={0} aria-label="Residuals as JSON">
-        {residualJson(analysis)}
-      </pre>
-      <details>
-        <summary>Full PhysicsResult JSON</summary>
-        <pre className="json" tabIndex={0} aria-label="Full PhysicsResult as JSON">
-          {JSON.stringify(r, null, 1)}
+      <details className="devdata">
+        <summary>Residuals (exact JSON)</summary>
+        <pre className="json" tabIndex={0} aria-label="Residuals as JSON">
+          {residualJson(analysis)}
         </pre>
+        <details>
+          <summary>Full PhysicsResult JSON</summary>
+          <pre className="json" tabIndex={0} aria-label="Full PhysicsResult as JSON">
+            {JSON.stringify(r, null, 1)}
+          </pre>
+        </details>
       </details>
       <h3 id="whatif-h">Ask What-If</h3>
       <div className="row" role="group" aria-labelledby="whatif-h">
