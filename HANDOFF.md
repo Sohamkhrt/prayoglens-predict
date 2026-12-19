@@ -1,6 +1,6 @@
 # PrayogLens Predict — Handoff (continue on another machine)
 
-Repo: https://github.com/Sohamkhrt/prayoglens-predict (private). Read `CLAUDE.md`, `docs/CONTRACTS.md`, `docs/PROGRESS.md` first.
+Repo: https://github.com/Sohamkhrt/prayoglens-predict (public). Read `CLAUDE.md`, `docs/CONTRACTS.md`, `docs/PROGRESS.md` first.
 Offline-first Predict-Observe-Explain AR physics lab (Ball Bounce / Damped Pendulum) with a Socratic voice coach.
 
 ## Status

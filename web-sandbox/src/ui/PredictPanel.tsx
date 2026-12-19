@@ -86,7 +86,7 @@ export function PredictPanel({ type, prediction, onPrediction, massProbe, onMass
     prediction.source === "drawing"
       ? "Using your drawn curve."
       : prediction.source === "slider"
-        ? `Using the slider: each ${noun} keeps ${prediction.keepPct}% of the one before.`
+        ? "Using the slider."
         : "No prediction yet.";
 
   return (

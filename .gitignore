@@ -30,3 +30,5 @@ __pycache__/
 Thumbs.db
 .vscode/
 .claude/settings.local.json
+
+*.apk
