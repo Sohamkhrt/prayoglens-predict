@@ -6,10 +6,33 @@ only numbers the physics actually measured.**
 An offline-first Predict → Observe → Explain (POE) physics lab for Android, with a zero-login web sandbox. Two
 experiments only: a 40 mm ping-pong ball bouncing (restitution) and an ID-badge lanyard pendulum (damped SHM).
 
+## Try it
+
+- **In a browser, nothing to install:** https://prayoglens-predict.vercel.app/ — pick Ball bounce or Pendulum, draw
+  or slide your prediction, press **Run the experiment**, and read the Explain card.
+- **On an Android phone:** install the
+  [v0.1.0 APK](https://github.com/Sohamkhrt/prayoglens-predict/releases/download/v0.1.0/PrayogLens-Predict-v0.1.0.apk)
+  (allow "install unknown apps" when asked), then turn on **Demo Replay Mode** on the home screen to run both
+  experiments from recorded data with no ball, camera or microphone.
+
+**What works now**
+
+- Predict → Observe → Explain for both experiments, from recorded runs (web and app) or live camera + microphone (app).
+- Every number (g, restitution, energy loss, damping, period) comes from the deterministic solver, never from AI.
+- The tutor is the grounded template coach by default, in English and Hindi, and works fully offline.
+
+**What doesn't yet**
+
+- No language model ships with the app. A quantized Qwen2.5-1.5B-Instruct `.litertlm` file is an optional sideload
+  (see [AI and model transparency](#ai-and-model-transparency)); without it the template coach answers.
+- No vision model ships; live tracking uses the colour-and-shape CPU tracker.
+- Live camera steps run in portrait (phone upright) only.
+- Phone measurements (model speed, memory per phase, the 15-cycle stress run) are not recorded yet.
+
 | | |
 | --- | --- |
-| Web sandbox (no install) | Source in [`web-sandbox/`](web-sandbox/). Not deployed to a public URL yet; run it with `cd web-sandbox && npm ci && npm run dev`, or host `npm run build` output on any static host ([deploy notes](web-sandbox/README.md#deploy)). |
-| Android APK | No release APK is published yet. Build the debug APK with the commands under [Build](#build). |
+| Web sandbox (no install) | **https://prayoglens-predict.vercel.app/** (works on a phone or laptop browser; source in [`web-sandbox/`](web-sandbox/)) |
+| Android APK | **[PrayogLens-Predict-v0.1.0.apk](https://github.com/Sohamkhrt/prayoglens-predict/releases/download/v0.1.0/PrayogLens-Predict-v0.1.0.apk)** ([release page](https://github.com/Sohamkhrt/prayoglens-predict/releases/tag/v0.1.0); Android 8.0+, signed release build) |
 | Progress log | [`docs/PROGRESS.md`](docs/PROGRESS.md) (every Part: files, tests, what is not verified) |
 | Measured numbers | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) |
 | Data contracts | [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
