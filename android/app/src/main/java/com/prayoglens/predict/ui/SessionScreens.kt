@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -148,6 +149,11 @@ fun SessionApp(vm: SessionViewModel) {
     LaunchedEffect(state.phase) {
         if (state.phase == SessionPhase.RELEASING_VISION) releaseHorizon = horizon
         if (state.phase == SessionPhase.IDLE) vm.camera.clearFrozenFrame()
+    }
+
+    // Live camera steps stay portrait (the tilt and camera maths assume it); the rest follows the device.
+    LaunchedEffect(state.phase, state.demoMode) {
+        context.findActivity()?.requestedOrientation = orientationFor(state.phase, state.demoMode)
     }
 
     BackHandler(enabled = state.phase != SessionPhase.IDLE) {
@@ -286,10 +292,7 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
         if (granted.values.all { it }) c.begin()
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    ReadableColumn(spacing = 16.dp) {
         Text(
             "Your Intuition vs. Nature",
             style = LabType.poster.copy(fontSize = 40.sp, lineHeight = 42.sp),
@@ -397,10 +400,7 @@ internal fun CalibrateScreen(
     c: SessionController,
     vision: LiveVision.Status = LiveVision.Status(),
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    ReadableColumn(spacing = 16.dp) {
         if (state.demoMode) {
             val cal = state.calibration
             InfoCard(
@@ -496,10 +496,7 @@ internal fun PredictScreen(state: SessionUiState, c: SessionController) {
     var keep by remember { mutableFloatStateOf(0.6f) }
     val bounce = type == ExperimentType.BALL_BOUNCE
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    AdaptivePanes(spacing = 12.dp, lead = {
         Text(
             if (bounce) "Before you let go: how will the bounces change over time?" else "Before you let go: how will the swings change over time?",
             style = MaterialTheme.typography.bodyLarge,
@@ -518,18 +515,17 @@ internal fun PredictScreen(state: SessionUiState, c: SessionController) {
                 label = { Text(if (bounce) "Tap bounce heights" else "Tap swing sizes") },
             )
         }
-
+    }, visual = { twoPane ->
         PredictCanvasOverlay(
             type = type,
             mode = mode,
             sketch = state.sketch,
             onSketch = c::updateSketch,
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.1f)
+                .then(visualModifier(twoPane))
                 .clipPanel(alpha = if (state.demoMode) 1f else 0.35f),
         )
-
+    }) {
         // Accessible alternative to drawing: one slider sets a geometric prediction.
         Column(Modifier.fillMaxWidth().clipCard().padding(12.dp)) {
             val pct = (keep * 100).roundToInt()
@@ -601,11 +597,9 @@ private fun MassProbe(answer: MassProbeAnswer?, bounce: Boolean, onAnswer: (Mass
 @Composable
 internal fun CaptureScreen(state: SessionUiState, c: SessionController, vision: LiveVision.Status = LiveVision.Status()) {
     val snap = state.capture
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (state.demoMode && snap != null) {
+    val replay = state.demoMode && snap != null
+    AdaptivePanes(spacing = 12.dp, scrollable = false, visual = { _ ->
+        if (replay && snap != null) {
             CaptureReplayView(
                 type = state.experimentType,
                 snapshot = snap,
@@ -625,6 +619,7 @@ internal fun CaptureScreen(state: SessionUiState, c: SessionController, vision: 
             Spacer(Modifier.weight(1f))
             if (vision.hudLine.isNotEmpty()) VisionHud(vision)
         }
+    }) {
         snap?.let { Telemetry(it) }
         snap?.durationSec?.let { total ->
             LinearProgressIndicator(
@@ -762,11 +757,8 @@ internal fun CoachingScreen(
     val payload = state.payload
     val impacts = if (result.experimentType == ExperimentType.BALL_BOUNCE) SketchMath.floorTouches(result.measuredCurvePoints) else emptyList()
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clipPanel()) {
+    AdaptivePanes(spacing = 12.dp, visual = { twoPane ->
+        Box(visualModifier(twoPane).clipPanel()) {
             frozen?.let {
                 Image(
                     bitmap = it,
@@ -796,7 +788,7 @@ internal fun CoachingScreen(
         ) {
             Text(if (playing) "Stop sound" else "Hear the Difference (headphones: left = you, right = nature)")
         }
-
+    }) {
         if (payload != null) {
             val reply = state.coachReply
             CoachBadge(reply?.badge ?: CoachMode.GROUNDED_TEMPLATE.badge, reply?.tokensPerSecond)
@@ -935,6 +927,14 @@ private fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick
     TextButton(onClick = onClick, modifier = modifier.heightIn(min = 56.dp)) { Text(text) }
 }
 
+/**
+ * Size of a screen's main 1.1:1 visual: full width in one column; in the left pane of a wide
+ * layout, as tall as the pane allows (whatever the other items leave) without exceeding its width.
+ */
+private fun ColumnScope.visualModifier(twoPane: Boolean): Modifier =
+    if (twoPane) Modifier.weight(1f, fill = false).aspectRatio(1.1f, matchHeightConstraintsFirst = true)
+    else Modifier.fillMaxWidth().aspectRatio(1.1f)
+
 /** Poster card: a lighter tint of the block it sits on (or its own [fill]), outlined in ink. */
 private fun Modifier.clipCard(highlight: Boolean = false, fill: Color? = null): Modifier = this
     .background(fill ?: LabColors.Paper.copy(alpha = if (highlight) 0.9f else 0.32f), CardShape)
@@ -946,3 +946,9 @@ private fun Modifier.clipPanel(alpha: Float = 1f): Modifier = this
     .border(width = 2.dp, color = LabColors.Ink, shape = CardShape)
 
 private val CardShape = RoundedCornerShape(18.dp)
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

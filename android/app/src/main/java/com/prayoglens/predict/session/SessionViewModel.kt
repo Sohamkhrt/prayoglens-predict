@@ -14,6 +14,7 @@ import com.prayoglens.contracts.SessionPhase
 import com.prayoglens.predict.camera.CameraSession
 import com.prayoglens.predict.capture.CaptureSourceFactoryImpl
 import com.prayoglens.predict.capture.DemoFixtures
+import com.prayoglens.predict.handoff.AndroidMemoryProbe
 import com.prayoglens.predict.handoff.AndroidThermalGate
 import com.prayoglens.predict.handoff.LogcatCoachTelemetry
 import com.prayoglens.predict.handoff.PhaseHandoffCoordinator
@@ -25,9 +26,13 @@ import com.prayoglens.predict.report.LabReportPdfExporter
 import com.prayoglens.predict.voice.OfflineVoiceController
 import com.prayoglens.predict.voice.SpeakResult
 import com.prayoglens.slm.CoachLanguage
+import com.prayoglens.slm.FallbackReason
 import com.prayoglens.slm.GuardedCoach
 import com.prayoglens.slm.LiteRtLmEngine
+import com.prayoglens.slm.MemoryGate
 import com.prayoglens.slm.ModelLocator
+import com.prayoglens.slm.SlmMemoryPolicy
+import com.prayoglens.slm.SlmStartupDecision
 import com.prayoglens.predict.sketch.SketchMath
 import com.prayoglens.predict.vision.LiveVision
 import com.prayoglens.predict.vision.TrackerFactory
@@ -66,14 +71,25 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
     private val fixtures = DemoFixtures { name -> app.assets.open(name) }
     private val liveAudio = LiveAudioCaptureEngine(app)
 
+    private val memoryProbe = AndroidMemoryProbe(app)
+    private val memoryPolicy = SlmMemoryPolicy()
+    private val modelFile = ModelLocator.find(app.getExternalFilesDir("models"))
+
     /**
-     * The on-device model is used only if a `.litertlm` file was sideloaded into
-     * `/Android/data/<package>/files/models/`; otherwise the grounded template coach answers and
-     * says so in its badge.
+     * Checked once at startup: the on-device model is used only if a `.litertlm` file was
+     * sideloaded into `/Android/data/<package>/files/models/` and the phone has the RAM for it.
+     * 2–3 GB phones and Android Go builds never construct the engine; the grounded template coach
+     * answers and says why in its badge.
      */
+    val modelDecision: SlmStartupDecision = memoryPolicy.atStartup(memoryProbe.read(), modelFile?.length())
+        .also { Log.i("PrayogCoach", "startup: loadModel=${it.loadModel} ${it.reason} — ${it.detail}") }
+
     private val coach = GuardedCoach(
-        model = ModelLocator.find(app.getExternalFilesDir("models"))?.let { LiteRtLmEngine(it, app.cacheDir.path) },
+        model = modelFile?.takeIf { modelDecision.loadModel }?.let { LiteRtLmEngine(it, app.cacheDir.path) },
         thermal = AndroidThermalGate(app),
+        // Free memory is checked again right before the load, after the camera has been released.
+        memory = modelFile?.let { f -> memoryPolicy.gate(f.length(), memoryProbe::read) } ?: MemoryGate { null },
+        noModelReason = modelDecision.reason.takeIf { it != FallbackReason.NONE } ?: FallbackReason.MODEL_NOT_INSTALLED,
         telemetry = LogcatCoachTelemetry(),
     )
 

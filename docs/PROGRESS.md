@@ -531,3 +531,41 @@ yet (public sandbox URL, release APK, bundled models, phone measurements) are st
 
 ### Still open (needs the owner or a phone)
 Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only measurements listed in `docs/AUDIT.md`.
+
+## Mentor follow-up — low-RAM phones, landscape and tablets ✅ (2026-12-19)
+
+### Low-RAM phones (2–3 GB)
+- minSdk was and stays 26 (Android 8.0). The thermal check already degrades on API < 29.
+- `core-slm/.../SlmMemoryPolicy.kt` (new): pure policy. `atStartup()` skips the model on Android Go builds, total RAM
+  under 3.3 GiB (3 GB phones report ~2.7–2.9 GiB, 4 GB phones ~3.6–3.8 GiB), system low-memory, or free memory below
+  model file + 768 MiB. `beforeLoad()` / `gate()` re-check free memory right before the model loads.
+- `FallbackReason.LOW_MEMORY` (badge: "this phone's memory is kept for the measurements"); `GuardedCoach` takes a
+  `MemoryGate` (consulted only while the model is unloaded) and a `noModelReason`.
+- `app/.../handoff/AndroidMemoryProbe.kt` (new): `ActivityManager.getMemoryInfo()` + `isLowRamDevice()`.
+- `SessionViewModel`: decides once at startup (logged under `PrayogCoach`); a skipped model is never constructed.
+
+### Landscape and tablets
+- `app/.../ui/AdaptiveLayout.kt` (new): `LabLayout` (two panes when ≥ 600 dp and landscape, or ≥ 840 dp; single
+  column capped at 640 dp otherwise), `ReadableColumn`, `AdaptivePanes`, `orientationFor()`.
+- `SessionScreens.kt`: Home/Calibrate use the capped column; Predict, Observe (Demo Replay) and Explain put the
+  canvas/replay/graph in a left pane at its 1.1:1 shape and scroll the controls on the right.
+- `AndroidManifest.xml`: the fixed `screenOrientation="portrait"` is gone. Live camera steps request portrait at
+  runtime (the IMU horizon maths assumes device axes = screen axes); Home, Demo Replay and Explain follow the device.
+  `configChanges` keeps the activity (and an in-progress drawing) across rotation.
+
+### Tests
+- `core-slm` `SlmMemoryPolicyTest` (10): 2/3/4/8 GB phones, Android Go, low memory, exact thresholds, gate, GuardedCoach wiring.
+- `app` `LowRamStartupTest` (4, Robolectric `ShadowActivityManager`), `AdaptiveLayoutTest` (9: pure rules plus laid-out
+  geometry at 400×860, 860×400, 800×1280 and 1280×800 dp).
+- Screenshots (Robolectric, `-Pscreenshots`): `docs/screenshots/10_tablet_landscape_explain.png`,
+  `11_tablet_landscape_predict.png`, `12_tablet_portrait_explain.png`, `13_phone_landscape_explain.png`.
+
+- Gradle gate (`:core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug assembleDebug`):
+  BUILD SUCCESSFUL, 322 test cases, 0 failures (`:core-physics` 58, `:core-audio-dsp` 38, `:core-vision` 34 × 2,
+  `:core-slm` 55, `:app` 103). Lint 0 errors. Debug APK 97.0 MB.
+
+### Not verified
+- No physical 2–3 GB phone or tablet was used; thresholds come from typical `totalMem` readings.
+- Android 16 with targetSdk 36 ignores orientation requests on large screens; the app targets 35 today, so the
+  portrait request for live camera steps still applies. Moving to targetSdk 36 needs the camera/IMU maths to handle
+  landscape.

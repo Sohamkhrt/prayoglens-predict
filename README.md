@@ -101,6 +101,15 @@ measured on a phone yet.
 - **Abstention.** When the fit is poor (confidence < 0.5) the solver returns no numbers and the coach says so, with no
   digits in its text.
 - **Large angles.** Above 15° the small-angle formula 2π√(L/g) is flagged rather than trusted (28° run: 1.1% longer).
+- **Low-RAM phones (2–3 GB).** Android 8.0 (API 26) and newer are supported. At startup the app reads
+  `ActivityManager` memory info; on Android Go builds, phones reporting under 3.3 GiB of RAM, or when free memory is
+  below the model file size + 768 MiB, the language model is never loaded and the grounded template coach answers
+  (badge: "this phone's memory is kept for the measurements"). Free memory is checked again right before the model
+  loads. The thresholds are set from typical RAM readings, not measured on a 2–3 GB phone yet.
+- **Landscape and tablets.** Home, Demo Replay and the Explain screen rotate; on wide windows (≥ 600 dp landscape,
+  or ≥ 840 dp) the graph sits beside the coach, and on tablets in portrait the column is capped at 640 dp. Live
+  camera steps stay portrait because the tilt and camera maths assume it. Checked with Robolectric layout tests and
+  screenshots at 860 × 400, 800 × 1280 and 1280 × 800 dp, not on a physical tablet.
 - **Unverified on hardware.** Camera binding, real frame rates, the NPU/GPU/XNNPACK delegates and the model runtime
   compile against the real APIs and are covered by JVM tests with synthetic frames, but have not run on a phone.
 
