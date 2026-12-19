@@ -542,6 +542,17 @@ class TextbookSolver(
     private fun rel(a: Double, b: Double) = if (b == 0.0) abs(a) else abs(a - b) / abs(b)
 
     companion object {
+        /** True when [solve] has enough to work with (a drop height, or a pendulum length or period). */
+        fun canSolve(q: ParsedQuestion): Boolean {
+            val type = q.experiment ?: return false
+            if (q.status == ParseStatus.UNSUPPORTED || q.status == ParseStatus.UNREADABLE) return false
+            val v = Derivation.closure(q.knowns)
+            return when (type) {
+                ExperimentType.BALL_BOUNCE -> Quantity.DROP_HEIGHT in v
+                ExperimentType.DAMPED_PENDULUM -> Quantity.LENGTH in v
+            }
+        }
+
         /** CLAUDE.md rule 2's ±2%: the textbook answer and the lab solver must agree this closely. */
         const val CHECK_TOLERANCE = 0.02
 

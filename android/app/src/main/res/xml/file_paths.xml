@@ -3,4 +3,6 @@
     <!-- Lab reports are written to <external files>/reports (or the cache when external storage is missing). -->
     <external-files-path name="reports" path="reports/" />
     <cache-path name="reports_cache" path="reports/" />
+    <!-- Scan a question: the photo the system camera writes; read once on-device; the next scan overwrites it. -->
+    <cache-path name="scans" path="scans/" />
 </paths>

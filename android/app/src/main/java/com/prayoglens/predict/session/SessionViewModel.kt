@@ -22,6 +22,9 @@ import com.prayoglens.predict.metrics.HackMetricsMonitor
 import com.prayoglens.predict.stress.StressRunner
 import com.prayoglens.predict.report.LabReportData
 import com.prayoglens.predict.report.LabReportPdfExporter
+import com.prayoglens.predict.scan.MlKitQuestionReader
+import com.prayoglens.predict.scan.ScanController
+import com.prayoglens.predict.scan.UriScanImage
 import com.prayoglens.predict.voice.OfflineVoiceController
 import com.prayoglens.predict.voice.SpeakResult
 import com.prayoglens.slm.CoachLanguage
@@ -107,6 +110,50 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         log = { Log.i("PrayogMetrics", it) },
         clockMs = android.os.SystemClock::elapsedRealtime,
     ).also { monitorRef = it }
+
+    // ---- scan a question (photo or typed text → on-device OCR → parser → textbook solver → coach)
+
+    /**
+     * The scan flow shares the session's [coach], so a scanned question gets the same rules as a lab run:
+     * grounded template by default, the on-device model only when installed and the phone is not too
+     * hot, and every model number checked by the guardrail. A fresh ML Kit recognizer is made per photo
+     * and closed before the coach runs (rule 3).
+     */
+    val scan = ScanController(
+        scope = viewModelScope,
+        readerFactory = { MlKitQuestionReader(app) },
+        coach = { payload -> coach.coach(payload, CoachLanguage.ENGLISH).also { coach.releaseKvCache() } },
+        computeDispatcher = Dispatchers.Default,
+        log = { Log.i("PrayogScan", it) },
+    )
+
+    /** Where the system camera writes the question photo (overwritten by the next scan). */
+    fun newScanPhotoUri(): Uri {
+        val app = getApplication<Application>()
+        val dir = java.io.File(app.cacheDir, "scans").apply { mkdirs() }
+        val file = java.io.File(dir, "question.jpg")
+        return FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+    }
+
+    /** A photo of the question was taken or picked: read it on the device. */
+    fun scanPhoto(uri: Uri) = scan.readPhoto(UriScanImage(uri))
+
+    /** Reads scan text aloud with the offline voice (English, like the scan coach). */
+    fun speakText(text: String) {
+        _coachNote.value = null
+        voice.speak(text, CoachLanguage.ENGLISH) { r -> if (r is SpeakResult.Unavailable) _coachNote.value = r.reason }
+    }
+
+    fun openScan() {
+        stopSound()
+        scan.open()
+    }
+
+    /** Leaving the scan flow unloads the model so a later camera run starts with free memory. */
+    fun closeScan() {
+        scan.close()
+        coach.close()
+    }
 
     private val stress = StressRunner(controller, viewModelScope, log = { Log.i("PrayogStress", it) })
 
