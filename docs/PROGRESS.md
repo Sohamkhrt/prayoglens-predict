@@ -428,6 +428,24 @@ Linux font rendering changes their pixels without changing the UI.
 
 ### Next: Part 7 (web sandbox)
 
+## UI restyle — "poster" look (2026-12-18, between Parts 6 and 7)
+
+Requested by the user from two reference images (flat saturated colour blocks, hand-lettered headlines, black line art).
+Palette, type and mood only; no artwork was copied.
+
+- `ui/LabTheme.kt`: each step is one colour block (`LabColors.mood`: Home tomato, Set up yellow, Predict pink,
+  Observe teal, working lavender, Explain orange) with black ink text. Black on every block is ≥ 6:1, muted ink ≥ 4.5:1.
+  Charts, replay, telemetry, the facts table and the HUD stay on dark ink panels so the three curve colours keep their
+  contrast. Material scheme is now light: ink buttons, chips and switches.
+- Headlines use Londrina Solid (SIL OFL 1.1, `res/font/`, licence in `docs/licenses/`); body stays system sans,
+  numbers stay monospace. Phase titles are upper-case with the normal words as their content description.
+- `ui/Doodles.kt`: original line-art characters (a grinning ping-pong ball, a swinging ID badge) on the home cards,
+  hidden from screen readers.
+- `ui/ThreeCurveArOverlay.kt`: the curve legend sits on an ink pill. `ui/SessionScreens.kt`: cards are ink-outlined
+  tints, "Hear the Difference" is a paper sticker button. Behaviour unchanged.
+- Gate: BUILD SUCCESSFUL, `:app` 87 tests, 0 failures; lint 0 errors (same 7 app warnings). All screenshots re-rendered
+  (Linux, `-Pscreenshots`).
+
 ## Part 7 — `web-sandbox/` zero-login static web app ✅ (2026-12-18)
 
 ### What it does
