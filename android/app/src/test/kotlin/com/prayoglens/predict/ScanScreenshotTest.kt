@@ -48,20 +48,20 @@ class ScanScreenshotTest {
     }
 
     @Test
-    fun start() = shoot("10_scan_start", ScanUiState(stage = ScanStage.START))
+    fun start() = shoot("20_scan_start", ScanUiState(stage = ScanStage.START))
 
     @Test
     @Config(qualifiers = "w400dp-h2600dp-xhdpi")
-    fun solvedBounce() = shoot("11_scan_solved_bounce", ScanTestSupport.solved(ScanTestSupport.BOUNCE))
+    fun solvedBounce() = shoot("21_scan_solved_bounce", ScanTestSupport.solved(ScanTestSupport.BOUNCE))
 
     @Test
     @Config(qualifiers = "w400dp-h2600dp-xhdpi")
-    fun solvedPendulum() = shoot("12_scan_solved_pendulum", ScanTestSupport.solved(ScanTestSupport.PENDULUM))
+    fun solvedPendulum() = shoot("22_scan_solved_pendulum", ScanTestSupport.solved(ScanTestSupport.PENDULUM))
 
     @Test
     @Config(qualifiers = "w400dp-h1500dp-xhdpi")
-    fun reviewMissingValue() = shoot("13_scan_review_missing_value", ScanTestSupport.review(ScanTestSupport.MISSING_E))
+    fun reviewMissingValue() = shoot("23_scan_review_missing_value", ScanTestSupport.review(ScanTestSupport.MISSING_E))
 
     @Test
-    fun unsupported() = shoot("14_scan_unsupported", ScanTestSupport.review(ScanTestSupport.PROJECTILE))
+    fun unsupported() = shoot("24_scan_unsupported", ScanTestSupport.review(ScanTestSupport.PROJECTILE))
 }

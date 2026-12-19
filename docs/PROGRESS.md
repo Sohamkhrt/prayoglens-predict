@@ -566,7 +566,7 @@ simulation, the worked answer, and the "Intuition vs. Nature" explanation. Every
   `session/SessionViewModel.kt`, `ui/SessionScreens.kt` (home-screen entry card), `AndroidManifest.xml`,
   `res/xml/file_paths.xml`, `build.gradle.kts`, `gradle/libs.versions.toml`. Tests: `ScanControllerTest.kt`,
   `ScanScreenTest.kt`, `ScanScreenshotTest.kt`, `ScanTestSupport.kt`.
-- Screenshots: `docs/screenshots/10_scan_start.png` … `14_scan_unsupported.png`, `web_question_bounce.png`,
+- Screenshots: `docs/screenshots/20_scan_start.png` … `24_scan_unsupported.png`, `web_question_bounce.png`,
   `web_question_pendulum.png`.
 - Web sandbox: `src/textbook/textbook.ts` (TypeScript port), `src/ui/QuestionPanel.tsx`, `src/App.tsx` (new route and nav
   link), `src/styles.css`, `tests/textbook.test.ts`, `e2e/sandbox.spec.ts`.
