@@ -150,3 +150,44 @@ test("keeps working with the network cut after the first load", async ({ page, c
   await expect(page.getByText("Grounded facts", { exact: false })).toBeVisible();
   await context.setOffline(false);
 });
+
+for (const width of [1280, 390]) {
+  test(`solve a typed textbook question at ${width}px`, async ({ page }) => {
+    const { problems, external } = watch(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/question");
+    await expect(page.getByRole("heading", { name: "Solve a textbook question" })).toBeVisible();
+    await axe(page, `question ${width}px start`);
+
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("A ball is dropped from a height of 2 m. If the coefficient of restitution is 0.8, find the height to which it rises after the third bounce.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("0.524 m");
+    await expect(page.getByText("The lab solvers agree with this answer.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Intuition" })).toContainText("Intuition says");
+    await noHorizontalOverflow(page, `question ${width}px solved`);
+    await axe(page, `question ${width}px solved`);
+    if (width === 1280) await page.screenshot({ path: "../docs/screenshots/web_question_bounce.png", fullPage: true });
+
+    // A question with a missing value: the student fills it in.
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("A ball is dropped from 4 m. Find the height after the second bounce.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByText("some values are missing")).toBeVisible();
+    await page.getByLabel("Coefficient of restitution e").fill("0.5");
+    await page.getByRole("button", { name: "Solve with these values" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("0.250 m");
+
+    // Outside the two experiments: an honest refusal, no answer.
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("Two resistors of 4 ohm and 6 ohm are connected in series to a 10 V battery. Find the current.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByText("only solves ball-bounce and pendulum problems")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Answers" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Pendulum: period and speed" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("s");
+    await axe(page, `question ${width}px pendulum`);
+    if (width === 1280) await page.screenshot({ path: "../docs/screenshots/web_question_pendulum.png", fullPage: true });
+    expect(problems).toEqual([]);
+    expect(external).toEqual([]);
+  });
+}
