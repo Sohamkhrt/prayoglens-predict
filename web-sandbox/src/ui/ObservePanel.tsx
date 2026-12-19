@@ -18,6 +18,8 @@ interface Props {
   playbackSec: number;
   speedLabel: string;
   onFinished: () => void;
+  sound: boolean;
+  onSound: (on: boolean) => void;
 }
 
 const LANES: { key: "prediction" | "nature" | "ideal"; label: string; color: string }[] = [
@@ -85,13 +87,14 @@ export function ObservePanel({
   playbackSec,
   speedLabel,
   onFinished,
+  sound,
+  onSound,
 }: Props) {
   const chartRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<HTMLCanvasElement>(null);
   const progressRef = useRef(analysis === null ? 0 : 1);
   const rafRef = useRef<number | null>(null);
   const sonifier = useRef(new Sonifier());
-  const [sound, setSound] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [, setTick] = useState(0);
   const finishedRef = useRef(onFinished);
@@ -234,7 +237,7 @@ export function ObservePanel({
           aria-pressed={sound}
           onClick={() => {
             if (sound) sonifier.current.stop();
-            setSound(!sound);
+            onSound(!sound);
           }}
         >
           Sound {sound ? "on" : "off"}
