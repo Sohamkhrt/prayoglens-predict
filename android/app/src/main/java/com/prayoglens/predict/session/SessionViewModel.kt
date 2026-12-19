@@ -225,7 +225,21 @@ class SessionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val userPrefs = UserPrefs(SharedPreferencesStore(app))
+
     init {
+        // Restore the last language / demo-vs-live / experiment choice, then keep saving changes.
+        userPrefs.load().let { saved ->
+            saved.experiment?.let(controller::selectExperiment)
+            saved.demoMode?.let(controller::setDemoMode)
+            saved.language?.let(controller::setLanguage)
+        }
+        viewModelScope.launch {
+            controller.state
+                .map { Triple(it.language, it.demoMode, it.experimentType) }
+                .distinctUntilChanged()
+                .collect { (language, demo, type) -> userPrefs.save(language, demo, type) }
+        }
         // Live runs: a fresh calibrator + tracker each time the session enters CALIBRATING; release on exit.
         viewModelScope.launch {
             controller.state
