@@ -69,8 +69,7 @@ No model ships in the app or the repository. To try one:
 1. Get a multimodal `.litertlm` model you are licensed to use (a small Gemma-3n-class or other LiteRT-LM vision
    model) and put `vlm` in the file name, for example `ncert-vlm-q4.litertlm`. A text-only `.litertlm` without `vlm` in
    the name is used as the compact reader.
-2. `adb push ncert-vlm-q4.litertlm /sdcard/Android/data/<package>/files/models/` (the package is shown in
-   `android/app/build.gradle.kts`). Files under 1 MB are ignored.
+2. `adb push ncert-vlm-q4.litertlm /sdcard/Android/data/com.prayoglens.predict/files/models/`. Files under 50 MB are ignored.
 3. Open **Scan a question**. The HUD row "Scan reader" shows which tier ran and why. To remove it, delete the file.
 4. The reader must answer with the JSON in `NcertPrompts` (topic, givens, unknowns, confidence). Unknown topics or
    symbols are dropped with a warning and a low confidence leads to the retake prompt, so a weaker model costs
