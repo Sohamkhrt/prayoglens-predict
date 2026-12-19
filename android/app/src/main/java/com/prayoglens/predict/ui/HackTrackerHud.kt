@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -30,6 +31,16 @@ import com.prayoglens.predict.metrics.HackMetrics
 import com.prayoglens.predict.metrics.MemoryPhase
 import com.prayoglens.predict.metrics.MetricsFormat
 import com.prayoglens.predict.metrics.OfflineBadge
+
+/** Panel width: fits the longest label + value on one line at 10/11 sp monospace. */
+internal val HudPanelWidth = 292.dp
+
+/**
+ * Upper bound on the panel height. The app places the HUD 56 dp down (below the phase header); with the
+ * 48 dp toggle this keeps the panel inside the 1.1:1 curve card (about 330 dp tall on a 400 dp-wide phone),
+ * above the coaching controls.
+ */
+internal val HudPanelMaxHeight = 220.dp
 
 /** One row per metric: label, value. Kept as data so tests and the screen reader read the same text. */
 internal fun hudRows(m: HackMetrics): List<Pair<String, String>> = listOf(
@@ -86,24 +97,30 @@ fun HackTrackerHud(
             )
         }
         if (visible) {
+            // One line per metric and an opaque panel: it stays inside the curve area, so it never hides
+            // the phase header or the coaching controls below the chart, and nothing shows through it.
             Column(
                 Modifier
-                    .width(264.dp)
-                    .background(LabColors.Background.copy(alpha = 0.88f), RoundedCornerShape(12.dp))
+                    .width(HudPanelWidth)
+                    .background(LabColors.Surface, RoundedCornerShape(12.dp))
                     .border(1.dp, statusColor(metrics), RoundedCornerShape(12.dp))
-                    .padding(10.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
                     .clearAndSetSemantics { contentDescription = hudDescription(metrics) },
             ) {
-                Text("HACKTRACKER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = statusColor(metrics), fontFamily = LabType.Telemetry)
-                Spacer(Modifier.height(4.dp))
+                Text("HACKTRACKER", fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = statusColor(metrics), fontFamily = LabType.Telemetry)
+                Spacer(Modifier.height(2.dp))
                 hudRows(metrics).forEach { (k, v) ->
-                    Column(Modifier.padding(vertical = 2.dp)) {
-                        Text(k, fontSize = 10.sp, color = LabColors.TextMuted, fontFamily = LabType.Telemetry)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(k, fontSize = 10.sp, lineHeight = 14.sp, color = LabColors.TextMuted, fontFamily = LabType.Telemetry, maxLines = 1)
+                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             v,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             color = if (v == OfflineBadge.OFFLINE_100.label || v == GuardrailStatus.VERIFIED.label) LabColors.Measured else LabColors.Text,
                             fontFamily = LabType.Telemetry,
+                            maxLines = 1,
                         )
                     }
                 }

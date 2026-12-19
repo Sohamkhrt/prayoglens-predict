@@ -14,19 +14,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.prayoglens.predict.metrics.GuardrailStatus
 import com.prayoglens.predict.metrics.HackMetrics
 import com.prayoglens.predict.metrics.MemoryPhase
 import com.prayoglens.predict.metrics.OfflineBadge
 import com.prayoglens.predict.ui.HackTrackerHud
+import com.prayoglens.predict.ui.HudPanelMaxHeight
+import com.prayoglens.predict.ui.HudPanelWidth
 import com.prayoglens.predict.ui.LabTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,10 +95,18 @@ class HackTrackerHudTest {
             }
         }
         panel().assertExists()
-        // Inside the panel: right edge, below the toggle.
-        compose.onNodeWithTag("under").performTouchInput { click(Offset(width - 60f, 260f)) }
+        // Tap the middle of the panel itself, wherever it lands.
+        val b = panel().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("under").performTouchInput { click(Offset(b.center.x, b.center.y)) }
         assertEquals("a tap on the panel must reach the control underneath", 1, taps)
-        assertTrue(taps > 0)
+    }
+
+    @Test
+    fun panelIsCompactSoItStaysAboveTheCoachingControls() {
+        compose.setContent { LabTheme { HackTrackerHud(metrics, visible = true, onToggle = {}) } }
+        val r = panel().getUnclippedBoundsInRoot()
+        assertTrue("panel is ${r.height} tall, limit $HudPanelMaxHeight", r.height <= HudPanelMaxHeight)
+        assertTrue("panel is ${r.width} wide, limit $HudPanelWidth", r.width <= HudPanelWidth)
     }
 }
 

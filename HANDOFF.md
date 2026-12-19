@@ -12,7 +12,7 @@ Offline-first Predict-Observe-Explain AR physics lab (Ball Bounce / Damped Pendu
 | 3 | `:app` session state machine + UI, Demo Replay | Done, pushed |
 | 4 / 4b | `:core-vision` delegate cascade, live camera wiring | Done, pushed |
 | 5 | `:core-slm` coach, numeric guardrail, voice, PDF report, phase handoff | Done, pushed (`414e8c8`), gate green, 240 tests |
-| **6** | **HackTracker HUD + PrayogMetrics logcat + `scripts/stress_test_adb.sh`** | **Code written; see "Part 6 state" below** |
+| **6** | **HackTracker HUD + PrayogMetrics logcat + `scripts/stress_test_adb.sh`** | **Gate green (293 tests), HUD screenshot fixed; only the phone stress run is left** |
 | 7 | `web-sandbox/` (Vite + React + TS, solver port, Playwright + axe) | Not started |
 | 8 | `/judge-audit`, README, submission package | Not started |
 
@@ -21,19 +21,17 @@ Written: `app/.../metrics/` (HackMetrics, HackMetricsMonitor, AndroidDeviceProbe
 `stress/StressRunner.kt`, debug-only launch extras in `MainActivity`, `scripts/stress_test_adb.sh`, `docs/BENCHMARKS.md`,
 new tests `HackMetricsTest`, `StressRunnerTest`, `HackTrackerHudTest`, plus a `09_profiling_hud` screenshot case.
 
-Verified (JVM): `:app:compileDebugKotlin` clean; the 17 new Part 6 tests pass (HackMetricsTest 10, StressRunnerTest 4 incl.
-"every transition reaches the phase callback", HackTrackerHudTest 3 incl. 48dp toggle and touches passing through the panel).
-**Not re-run since these edits:** the full gate (all other modules' tests, `lintDebug`, `assembleDebug` — the 17 new tests are
-not yet counted in the 240 from Part 5), and the `-Pscreenshots` render of `09_profiling_hud`. Run the gate first and fix anything red.
+Verified (2026-12-18, Linux, OpenJDK 21): full gate green, 293 test cases, 0 failures, lint 0 errors, APK built.
+The `09_profiling_hud` render showed the HUD covering the coaching controls; the panel is now compact and opaque and
+stays inside the curve card (details in `docs/PROGRESS.md`, Part 6). HackTrackerHudTest is now 4 tests.
 Phase logging now comes from `SessionController.onPhaseChanged` because a `StateFlow` conflated fast transitions.
 
 Emulator finding: the stress run started and logged real `PrayogMetrics` lines (rss, heap, offline badge, demo acoustic
 Δt 0.5 ms), but the software-rendered x86 emulator was too slow to finish cycles. Use a real phone for the 15-cycle run.
 No benchmark numbers are recorded in `docs/BENCHMARKS.md` yet; the stress block there says so.
 
-Part 6 TODO to close it: (1) run the gate, (2) `./gradlew :app:testDebugUnitTest -Pscreenshots` and look at
-`docs/screenshots/09_profiling_hud.png` (HUD must not cover "Step n of 4" or controls), (3) run the stress script on a
-phone, commit the rewritten `docs/BENCHMARKS.md`, (4) add a Part 6 section to `docs/PROGRESS.md`, commit, push.
+Part 6 TODO to close it: steps 1, 2 and 4 are done. Left: run `scripts/stress_test_adb.sh -n 15 -e both` on a
+phone and commit the rewritten `docs/BENCHMARKS.md`, plus a line in the Part 6 section of `docs/PROGRESS.md`.
 
 ## Set up a new machine (Windows)
 
@@ -108,5 +106,5 @@ Exit gate: README claims all trace to measured numbers in the repo.
 
 ## Prompt to resume in Claude Code on the new machine
 
-> Read CLAUDE.md, HANDOFF.md, docs/CONTRACTS.md and docs/PROGRESS.md. Finish Part 6 per the "Part 6 TODO" list in
-> HANDOFF.md (run the gate, fix anything red, write the Part 6 section in docs/PROGRESS.md, commit, push). Then start Part 7.
+> Read CLAUDE.md, HANDOFF.md, docs/CONTRACTS.md and docs/PROGRESS.md. With a phone attached, run the Part 6 stress
+> script and commit the rewritten docs/BENCHMARKS.md. Then start Part 7.
