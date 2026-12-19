@@ -1000,4 +1000,4 @@ internal fun Modifier.clipPanel(alpha: Float = 1f): Modifier = this
     .background(LabColors.Background.copy(alpha = alpha), CardShape)
     .border(width = 2.dp, color = LabColors.Ink, shape = CardShape)
 
-internal val CardShape = RoundedCornerShape(18.dp)
+private val CardShape = RoundedCornerShape(18.dp)
