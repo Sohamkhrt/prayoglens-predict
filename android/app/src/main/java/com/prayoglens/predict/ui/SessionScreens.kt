@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -80,6 +82,7 @@ import com.prayoglens.contracts.MassProbeAnswer
 import com.prayoglens.contracts.SessionPhase
 import com.prayoglens.predict.camera.CameraSession
 import com.prayoglens.predict.capture.CaptureSnapshot
+import com.prayoglens.predict.scan.ScanStage
 import com.prayoglens.predict.sensors.Horizon
 import com.prayoglens.predict.sensors.ImuHorizonStabilizer
 import com.prayoglens.predict.session.SessionController
@@ -142,6 +145,7 @@ fun SessionApp(vm: SessionViewModel) {
     val visionStatus by vm.vision.status.collectAsStateWithLifecycle()
     val hudVisible by vm.monitor.hudVisible.collectAsStateWithLifecycle()
     val hudMetrics by vm.monitor.metrics.collectAsStateWithLifecycle()
+    val scanState by vm.scan.state.collectAsStateWithLifecycle()
     LaunchedEffect(horizon.rollDeg) { vm.updateRoll(horizon.rollDeg) }
 
     // Horizon at the moment vision was released: keeps the frozen-frame overlay gravity-aligned.
@@ -189,11 +193,38 @@ fun SessionApp(vm: SessionViewModel) {
                 Box(Modifier.fillMaxSize().background(LabColors.mood(state.phase).copy(alpha = 0.55f)))
                 VisionOverlay(visionStatus, Modifier.fillMaxSize())
             }
+            if (state.phase == SessionPhase.IDLE && scanState.stage != ScanStage.CLOSED) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    ScanFlow(
+                        state = scanState,
+                        newPhotoUri = vm::newScanPhotoUri,
+                        onPhoto = vm::scanPhoto,
+                        actions = ScanActions(
+                            onTakePhoto = {},
+                            onPickPhoto = {},
+                            onSubmitText = vm.scan::submitText,
+                            onEditText = vm.scan::editText,
+                            onExperiment = vm.scan::setExperiment,
+                            onGoal = vm.scan::toggleGoal,
+                            onField = vm.scan::setField,
+                            onSolve = vm.scan::solve,
+                            onBack = { if (scanState.stage == ScanStage.START) vm.closeScan() else vm.scan.back() },
+                            onClose = vm::closeScan,
+                            onScanAnother = vm.scan::open,
+                            onTryInLab = { type -> vm.closeScan(); c.selectExperiment(type) },
+                            onSpeak = vm::speakText,
+                        ),
+                        narrator = vm.captionNarrator,
+                        onPacing = vm.scanMetrics::onAnimationPacing,
+                    )
+                }
+                return@Box
+            }
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 PhaseHeader(state.phase)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (state.phase) {
-                        SessionPhase.IDLE -> HomeScreen(state, c)
+                        SessionPhase.IDLE -> HomeScreen(state, c, onScan = vm::openScan)
                         SessionPhase.CALIBRATING -> CalibrateScreen(state, horizon, stabilizer.mode, c, visionStatus)
                         SessionPhase.PREDICTING -> PredictScreen(state, c)
                         SessionPhase.CAPTURING -> CaptureScreen(state, c, visionStatus)
@@ -284,7 +315,7 @@ internal fun PhaseHeader(phase: SessionPhase) {
 // ------------------------------------------------------------------ IDLE
 
 @Composable
-internal fun HomeScreen(state: SessionUiState, c: SessionController) {
+internal fun HomeScreen(state: SessionUiState, c: SessionController, onScan: () -> Unit = {}) {
     val context = LocalContext.current
     var permissionNote by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -321,6 +352,8 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
                 onSelect = { c.selectExperiment(ExperimentType.DAMPED_PENDULUM) },
             )
         }
+
+        ScanEntryCard(onScan)
 
         Row(
             modifier = Modifier
@@ -367,6 +400,30 @@ internal fun HomeScreen(state: SessionUiState, c: SessionController) {
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Home entry for Scan a question: a textbook problem becomes a simulation, a diagram and an explanation. */
+@Composable
+private fun ScanEntryCard(onScan: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .clipCard(highlight = true, fill = LabColors.Lavender)
+            .clickable(role = Role.Button, onClickLabel = "Open scan a question", onClick = onScan)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("SCAN A QUESTION", style = MaterialTheme.typography.titleMedium, color = LabColors.Ink, modifier = Modifier.semantics { contentDescription = "Scan a question" })
+            Text(
+                "Photograph a bounce or pendulum problem from your book. Get the answer, a moving diagram and the intuition. Works offline.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LabColors.InkMuted,
+            )
+        }
+        Text("→", style = MaterialTheme.typography.headlineMedium, color = LabColors.Ink, modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {})
     }
 }
 
@@ -906,7 +963,7 @@ internal fun factLabel(key: String): String = when (key) {
 }
 
 @Composable
-private fun InfoCard(title: String, body: String) {
+internal fun InfoCard(title: String, body: String) {
     Column(Modifier.fillMaxWidth().clipCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = LabColors.Ink)
         Text(body, style = MaterialTheme.typography.bodyLarge, color = LabColors.Ink)
@@ -914,7 +971,7 @@ private fun InfoCard(title: String, body: String) {
 }
 
 @Composable
-private fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -923,7 +980,7 @@ private fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: 
 }
 
 @Composable
-private fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun SecondaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = modifier.heightIn(min = 56.dp)) { Text(text) }
 }
 
@@ -936,12 +993,12 @@ private fun ColumnScope.visualModifier(twoPane: Boolean): Modifier =
     else Modifier.fillMaxWidth().aspectRatio(1.1f)
 
 /** Poster card: a lighter tint of the block it sits on (or its own [fill]), outlined in ink. */
-private fun Modifier.clipCard(highlight: Boolean = false, fill: Color? = null): Modifier = this
+internal fun Modifier.clipCard(highlight: Boolean = false, fill: Color? = null): Modifier = this
     .background(fill ?: LabColors.Paper.copy(alpha = if (highlight) 0.9f else 0.32f), CardShape)
     .border(width = if (highlight) 3.dp else 2.dp, color = LabColors.Ink, shape = CardShape)
 
 /** Ink panel for curves, replays and telemetry: dark, so the curve colours keep their contrast. */
-private fun Modifier.clipPanel(alpha: Float = 1f): Modifier = this
+internal fun Modifier.clipPanel(alpha: Float = 1f): Modifier = this
     .background(LabColors.Background.copy(alpha = alpha), CardShape)
     .border(width = 2.dp, color = LabColors.Ink, shape = CardShape)
 

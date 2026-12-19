@@ -30,6 +30,7 @@ import com.prayoglens.predict.metrics.GuardrailStatus
 import com.prayoglens.predict.metrics.HackMetrics
 import com.prayoglens.predict.metrics.MemoryPhase
 import com.prayoglens.predict.metrics.MetricsFormat
+import com.prayoglens.predict.metrics.ScanMetrics
 import com.prayoglens.predict.metrics.OfflineBadge
 
 /** Panel width: fits the longest label + value on one line at 10/11 sp monospace. */
@@ -53,7 +54,17 @@ internal fun hudRows(m: HackMetrics): List<Pair<String, String>> = listOf(
     "Process RSS" to MetricsFormat.mb(m.rssMb),
     "Thermal" to m.thermal,
     "Network" to m.offline.label,
-)
+) + scanRows(m.scan)
+
+/** Extra rows once a question has been scanned; empty before, so the lab HUD is unchanged. */
+internal fun scanRows(s: ScanMetrics): List<Pair<String, String>> {
+    val tier = s.readerTier ?: return emptyList()
+    return listOf(
+        "Scan reader" to "${tier.badge} · ${s.readMs?.let { "$it ms" } ?: "—"}",
+        "Reader vs solver" to "${s.vlmDisagreements} recomputed · ${s.abstains} retake prompt(s) · ${s.guardrailRejections} blocked",
+        "Animation pacing" to (s.animMissPct?.let { "%.1f%% of ${s.animFrames} frames late".format(java.util.Locale.US, it) } ?: "not measured yet"),
+    )
+}
 
 internal fun hudDescription(m: HackMetrics): String =
     "Profiling HUD. " + hudRows(m).joinToString(". ") { (k, v) -> "$k: $v" }

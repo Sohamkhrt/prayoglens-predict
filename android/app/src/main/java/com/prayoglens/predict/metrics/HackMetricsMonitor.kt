@@ -41,6 +41,7 @@ class HackMetricsMonitor(
     private val log: (String) -> Unit,
     private val clockMs: () -> Long,
     private val intervalMs: Long = 500,
+    private val scan: StateFlow<ScanMetrics> = MutableStateFlow(ScanMetrics()),
 ) {
     private val _metrics = MutableStateFlow(HackMetrics())
     val metrics: StateFlow<HackMetrics> = _metrics.asStateFlow()
@@ -92,6 +93,7 @@ class HackMetricsMonitor(
             rssMb = probe.rssKb()?.let { it / 1024.0 },
             thermal = probe.thermalName(),
             offline = OfflineBadge.of(probe.hasInternetPermission(), probe.airplaneMode()),
+            scan = scan.value,
         )
         _metrics.value = m
         return m

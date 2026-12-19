@@ -14,18 +14,31 @@ interface Props {
   onWhatIf: (w: WhatIf) => void;
   onBack: () => void;
   onDownload: () => void;
+  onRun: () => void;
 }
 
-export function ExplainPanel({ analysis, ready, whatIfs, activeWhatIf, onWhatIf, onBack, onDownload }: Props) {
+export function ExplainPanel({ analysis, ready, whatIfs, activeWhatIf, onWhatIf, onBack, onDownload, onRun }: Props) {
   return (
     <section className="card" aria-labelledby="explain-h">
       <h2 id="explain-h">
         <span className="step" aria-hidden="true">3</span> Explain
       </h2>
-      {analysis === null || !ready ? (
-        <p className="hint">
-          {analysis === null ? "Run the experiment to compare your intuition with nature." : "Watching nature… the explanation appears when the run ends."}
-        </p>
+      {analysis === null ? (
+        <div className="empty">
+          <p className="hint">
+            New here? Predict what will happen, watch real recorded data play out, then see the gap between your intuition and nature
+            explained. Your choices are saved on this device. Make a prediction, or try the starting guess.
+          </p>
+          <button type="button" className="btn secondary" onClick={onRun}>
+            Run with the current prediction
+          </button>
+        </div>
+      ) : !ready ? (
+        <div className="empty" aria-busy="true">
+          <p className="hint">Watching nature… the explanation appears when the run ends.</p>
+          <div className="skeleton" aria-hidden="true" />
+          <div className="skeleton short" aria-hidden="true" />
+        </div>
       ) : (
         <Explanation
           analysis={analysis}
@@ -40,7 +53,7 @@ export function ExplainPanel({ analysis, ready, whatIfs, activeWhatIf, onWhatIf,
   );
 }
 
-function Explanation({ analysis, whatIfs, activeWhatIf, onWhatIf, onBack, onDownload }: Omit<Props, "ready" | "analysis"> & { analysis: Analysis }) {
+function Explanation({ analysis, whatIfs, activeWhatIf, onWhatIf, onBack, onDownload }: Omit<Props, "ready" | "analysis" | "onRun"> & { analysis: Analysis }) {
   const p = analysis.payload;
   const r = analysis.result;
   return (

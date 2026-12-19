@@ -150,3 +150,149 @@ test("keeps working with the network cut after the first load", async ({ page, c
   await expect(page.getByText("Grounded facts", { exact: false })).toBeVisible();
   await context.setOffline(false);
 });
+
+for (const width of [1280, 390]) {
+  test(`solve a typed textbook question at ${width}px`, async ({ page }) => {
+    const { problems, external } = watch(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/question");
+    await expect(page.getByRole("heading", { name: "Solve a textbook question" })).toBeVisible();
+    await axe(page, `question ${width}px start`);
+
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("A ball is dropped from a height of 2 m. If the coefficient of restitution is 0.8, find the height to which it rises after the third bounce.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("0.524 m");
+    await expect(page.getByText("The lab solvers agree with this answer.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Intuition" })).toContainText("Intuition says");
+    await noHorizontalOverflow(page, `question ${width}px solved`);
+    await axe(page, `question ${width}px solved`);
+    if (width === 1280) await page.screenshot({ path: "../docs/screenshots/web_question_bounce.png", fullPage: true });
+
+    // A question with a missing value: the student fills it in.
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("A ball is dropped from 4 m. Find the height after the second bounce.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByText("some values are missing")).toBeVisible();
+    await page.getByLabel("Coefficient of restitution e").fill("0.5");
+    await page.getByRole("button", { name: "Solve with these values" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("0.250 m");
+
+    // Outside the two experiments: an honest refusal, no answer.
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("Two resistors of 4 ohm and 6 ohm are connected in series to a 10 V battery. Find the current.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByText("only solves ball-bounce and pendulum problems")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Answers" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Pendulum: period and speed" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("s");
+    await axe(page, `question ${width}px pendulum`);
+    if (width === 1280) await page.screenshot({ path: "../docs/screenshots/web_question_pendulum.png", fullPage: true });
+    expect(problems).toEqual([]);
+    expect(external).toEqual([]);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`NCERT question gets a solver-checked animated explanation at ${width}px`, async ({ page }) => {
+    const { problems, external } = watch(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/question");
+    await expect(page.getByRole("heading", { name: "Solve a textbook question" })).toBeVisible();
+
+    await page.getByRole("button", { name: "NCERT: projectile range" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toContainText("35.3 m");
+    await expect(page.getByRole("img", { name: /Animated explanation of Projectile motion/ })).toBeVisible();
+    await expect(page.getByTestId("ncert-caption")).toContainText("Step");
+    await expect(page.getByRole("button", { name: "1× speed" })).toBeVisible();
+    await page.getByRole("button", { name: "1× speed" }).click();
+    await expect(page.getByRole("button", { name: "0.5× speed" })).toBeVisible();
+    await page.getByRole("slider", { name: "Scrub the animation" }).fill("0");
+    await expect(page.getByTestId("ncert-caption")).toContainText("Step 1 of");
+    await noHorizontalOverflow(page, `ncert ${width}px`);
+    await axe(page, `ncert ${width}px solved`);
+
+    // A blurry or ambiguous read asks for a retake instead of guessing.
+    await page.getByRole("textbox", { name: "Question", exact: true }).fill("A car is accelerating at some rate for a while and then it goes somewhere.");
+    await page.getByRole("button", { name: "Read question" }).click();
+    await expect(page.getByRole("list", { name: "Answers" })).toHaveCount(0);
+    expect(problems).toEqual([]);
+    expect(external).toEqual([]);
+  });
+}
+
+test("a refresh keeps the prediction, the finished run and the sound setting", async ({ page }) => {
+  const w = watch(page);
+  await page.goto("/");
+  await page.getByRole("slider").fill("40");
+  await page.getByRole("button", { name: /^Sound on/ }).click();
+  await runToResult(page);
+  await page.reload();
+  await expect(page.getByRole("slider")).toHaveValue("40");
+  await expect(page.getByRole("button", { name: /^Sound off/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible();
+  expect(w.problems).toEqual([]);
+});
+
+test("the question and its solution survive switching pages and refreshing", async ({ page }) => {
+  await page.goto("/#/question");
+  await page.getByRole("button", { name: /^Bounce: height after 3 bounces/ }).click();
+  await expect(page.getByRole("heading", { name: /answer/i }).first()).toBeVisible();
+  const text = await page.getByRole("textbox", { name: "Question" }).inputValue();
+  await page.getByRole("link", { name: "Benchmarks" }).click();
+  await page.getByRole("link", { name: "Solve a question" }).click();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue(text);
+  await expect(page.getByRole("button", { name: "Clear" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("textbox", { name: "Question" })).toHaveValue("");
+  await expect(page.getByRole("status").filter({ hasText: "Question cleared." })).toBeVisible();
+});
+
+test("an unknown route shows the not-found page, with a way home", async ({ page }) => {
+  const w = watch(page);
+  await page.goto("/#/nope");
+  await expect(page.getByRole("heading", { level: 2, name: "Page not found" })).toBeVisible();
+  await expect(page).toHaveTitle(/Page not found/);
+  await axe(page, "not found");
+  await page.getByRole("link", { name: "Back to the Lab" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Predict" })).toBeVisible();
+  await expect(page).toHaveTitle(/^Lab/);
+  expect(w.problems).toEqual([]);
+});
+
+test("keyboard shortcuts dialog opens with ? and closes with Escape", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 2, name: "Predict" })).toBeVisible();
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeVisible();
+  await axe(page, "shortcuts dialog");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("2");
+  await expect(page.getByRole("heading", { level: 2, name: "Solve a textbook question" })).toBeVisible();
+});
+
+test("the app is installable: manifest, icons and an offline service worker", async ({ page, request }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  const manifest = await (await request.get(`/${href}`)).json();
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
+  for (const icon of manifest.icons) expect((await request.get(`/${icon.src}`)).ok(), icon.src).toBe(true);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.reload();
+  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  const keys = await page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith("prayoglens-")));
+  expect(keys.length).toBe(1);
+});
+
+test("a first run offers a clear way to start from the Explain card", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText(/New here\?/)).toBeVisible();
+  await page.getByRole("button", { name: "Run with the current prediction" }).click();
+  const skip = page.getByRole("button", { name: "Skip to result" });
+  if (await skip.isVisible().catch(() => false)) await skip.click().catch(() => undefined);
+  await expect(page.getByRole("heading", { name: "Residuals (exact JSON)" })).toBeVisible({ timeout: 15_000 });
+});

@@ -57,6 +57,8 @@ data class HackMetrics(
     /** `PowerManager.THERMAL_STATUS_*` name, e.g. "NONE", "MODERATE". */
     val thermal: String = "UNKNOWN",
     val offline: OfflineBadge = OfflineBadge.UNKNOWN,
+    /** Scan-a-question reader, solver-bridge and animation figures. */
+    val scan: ScanMetrics = ScanMetrics(),
 )
 
 /**
