@@ -531,3 +531,16 @@ yet (public sandbox URL, release APK, bundled models, phone measurements) are st
 
 ### Still open (needs the owner or a phone)
 Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only measurements listed in `docs/AUDIT.md`.
+
+## Round 2 links — public web sandbox and release APK (2026-12-19)
+
+- Web sandbox deployed from `main` (9621b79) to **https://prayoglens-predict.vercel.app/** (Vercel, Git-connected:
+  root `web-sandbox/`, `npm ci && npm run build`, output `dist/`). Checked as an anonymous visitor: page returns 200,
+  and a full Predict → Observe → Explain run works for Ball bounce (tile: e = 0.78, g = 9.83 m/s²) and Pendulum
+  (28°: measured period 1.76 s vs textbook 1.74 s).
+- Release APK built from `main` with `:app:assembleRelease` (Linux JDK 21, SDK platform 35), zipaligned and signed
+  with apksigner (v2/v3 scheme): `PrayogLens-Predict-v0.1.0.apk`, versionName 0.1.0, minSdk 26, 92.5 MB,
+  SHA-256 `bbc5566dfb8785576cb295f99163cc3dc583c639fa1d6e041f77230857e29132`. The signing key is kept outside the
+  repository. Published as GitHub Release `v0.1.0`.
+- Files changed: `README.md` (Try it section with both links, what works / what doesn't yet), `docs/PROGRESS.md`.
+- No code changed, so no tests were re-run for this entry.
