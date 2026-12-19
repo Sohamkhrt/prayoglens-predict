@@ -153,6 +153,8 @@ object NcertTextExtractor {
     private fun max(a: Int, b: Int) = if (a > b) a else b
 
     private fun detectTopic(l: String): NcertTopic? = when {
+        // Bounce questions belong to the lab flow (restitution, energy loss per bounce): never read them as free fall.
+        has(l, "bounce", "restitution", "rebound") -> null
         has(l, "concave mirror", "convex mirror", "spherical mirror", "concave lens") && has(l, "mirror") -> NcertTopic.OPTICS_MIRROR
         has(l, "convex lens", "concave lens", "thin lens", " lens") -> NcertTopic.OPTICS_LENS
         has(l, "mirror") -> NcertTopic.OPTICS_MIRROR

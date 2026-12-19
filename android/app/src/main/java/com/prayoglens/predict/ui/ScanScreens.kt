@@ -57,6 +57,8 @@ import com.prayoglens.textbook.ParseStatus
 import com.prayoglens.textbook.Quantity
 import com.prayoglens.textbook.SolutionMode
 import com.prayoglens.textbook.TextbookSolution
+import com.prayoglens.predict.metrics.FramePacingMeter
+import com.prayoglens.predict.ui.anim.CaptionNarrator
 import java.util.Locale
 
 /** Sample questions so the flow can be tried without a textbook (they are in the shared test corpus). */
@@ -90,6 +92,8 @@ fun ScanFlow(
     newPhotoUri: () -> Uri,
     onPhoto: (Uri) -> Unit,
     actions: ScanActions,
+    narrator: CaptionNarrator? = null,
+    onPacing: (FramePacingMeter) -> Unit = {},
 ) {
     val context = LocalContext.current
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
@@ -126,12 +130,19 @@ fun ScanFlow(
             pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
     )
-    ScanScreen(state, hosted, note)
+    ScanScreen(state, hosted, note, narrator = narrator, onPacing = onPacing)
 }
 
 /** The scan screens themselves (no Android launchers), so they render in screenshot tests. */
 @Composable
-fun ScanScreen(state: ScanUiState, actions: ScanActions, note: String? = null, animate: Boolean = true) {
+fun ScanScreen(
+    state: ScanUiState,
+    actions: ScanActions,
+    note: String? = null,
+    animate: Boolean = true,
+    narrator: CaptionNarrator? = null,
+    onPacing: (FramePacingMeter) -> Unit = {},
+) {
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
@@ -153,9 +164,11 @@ fun ScanScreen(state: ScanUiState, actions: ScanActions, note: String? = null, a
             when (state.stage) {
                 ScanStage.CLOSED, ScanStage.START -> StartContent(actions)
                 ScanStage.READING -> Busy("Reading the question on this phone. Nothing is uploaded.")
+                ScanStage.UNDERSTANDING -> Busy("Understanding the question on this phone. Nothing is uploaded.")
                 ScanStage.REVIEW -> ReviewContent(state, actions)
                 ScanStage.SOLVING -> Busy("Solving with the lab's physics engine…")
-                ScanStage.SOLVED -> state.solution?.let { SolvedContent(state, it, actions, animate) }
+                ScanStage.SOLVED -> state.ncert?.let { NcertSolvedContent(it, actions, narrator, animate, onPacing) }
+                    ?: state.solution?.let { SolvedContent(state, it, actions, animate) }
             }
             Spacer(Modifier.height(16.dp))
         }

@@ -70,7 +70,7 @@ class RulesQuestionEngine(private val clockMs: () -> Long = System::currentTimeM
     override suspend fun extract(request: QuestionSolveRequest, imageBytes: ByteArray?): ExtractionResult {
         val t0 = clockMs()
         val text = request.ocrText.orEmpty()
-        val spec = NcertTextExtractor.extract(text)
+        val spec = NcertTextExtractor.extract(text, request.ocrConfidence)
         return ExtractionResult(
             spec, tier, failure = if (spec == null) "the rule reader found no NCERT topic or numbers" else null, latencyMs = clockMs() - t0,
         )

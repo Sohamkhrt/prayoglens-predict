@@ -208,6 +208,8 @@ fun SessionApp(vm: SessionViewModel) {
                             onTryInLab = { type -> vm.closeScan(); c.selectExperiment(type) },
                             onSpeak = vm::speakText,
                         ),
+                        narrator = vm.captionNarrator,
+                        onPacing = vm.scanMetrics::onAnimationPacing,
                     )
                 }
                 return@Box
