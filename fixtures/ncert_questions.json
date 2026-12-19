@@ -1,0 +1,694 @@
+{
+ "schemaVersion": 1,
+ "description": "NCERT Class 9-12 style questions for the multimodal Scan-a-question flow. Shared by the Kotlin tests (:core-physics NcertSolverTest) and the web sandbox tests. Givens are SI (optics in cm, angles in degrees); answers are closed-form results from fixtures/generate_ncert_fixtures.py (relative tolerance 0.5%). extractable=false means the rule-based text extractor is not expected to read the sentence (a VLM or the student's edit supplies the spec).",
+ "questions": [
+  {
+   "id": "kin_car_accel",
+   "classLevel": 9,
+   "topic": "KINEMATICS_1D",
+   "text": "A car starts from rest and accelerates uniformly at 2 m/s² for 10 s. Find the distance covered and its final velocity.",
+   "givens": {
+    "u": 0,
+    "a": 2,
+    "t": 10
+   },
+   "unknowns": [
+    "s",
+    "v"
+   ],
+   "answers": {
+    "s": 100.0,
+    "v": 20
+   },
+   "extractable": true
+  },
+  {
+   "id": "kin_train_brake",
+   "classLevel": 9,
+   "topic": "KINEMATICS_1D",
+   "text": "A train moving at 20 m/s is brought to rest by applying brakes in 5 s. Find the retardation.",
+   "givens": {
+    "u": 20,
+    "v": 0,
+    "t": 5
+   },
+   "unknowns": [
+    "a"
+   ],
+   "answers": {
+    "a": -4.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "kin_third_eq",
+   "classLevel": 11,
+   "topic": "KINEMATICS_1D",
+   "text": "A bus with an initial velocity of 10 m/s accelerates at 2 m/s² over a distance of 96 m. Find the final velocity and the time taken.",
+   "givens": {
+    "u": 10,
+    "a": 2,
+    "s": 96
+   },
+   "unknowns": [
+    "v",
+    "t"
+   ],
+   "answers": {
+    "v": 22.0,
+    "t": 6.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "kin_kmph",
+   "classLevel": 9,
+   "topic": "KINEMATICS_1D",
+   "text": "A cyclist moving at 36 km/h slows down uniformly with a retardation of 2 m/s². How far does it travel before it comes to rest?",
+   "givens": {
+    "u": 10,
+    "v": 0,
+    "a": -2
+   },
+   "unknowns": [
+    "s"
+   ],
+   "answers": {
+    "s": 25.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "kin_avg",
+   "classLevel": 9,
+   "topic": "KINEMATICS_1D",
+   "text": "A scooter changes its speed from 5 m/s to 15 m/s in 4 s. Find its acceleration and the distance covered in this time.",
+   "givens": {
+    "u": 5,
+    "v": 15,
+    "t": 4
+   },
+   "unknowns": [
+    "a",
+    "s"
+   ],
+   "answers": {
+    "a": 2.5,
+    "s": 40
+   },
+   "extractable": true
+  },
+  {
+   "id": "kin_stop_time",
+   "classLevel": 11,
+   "topic": "KINEMATICS_1D",
+   "text": "A ball is thrown along a smooth floor with an initial speed of 12 m/s and a retardation of 3 m/s². How long does it take to stop?",
+   "givens": {
+    "u": 12,
+    "v": 0,
+    "a": -3
+   },
+   "unknowns": [
+    "t"
+   ],
+   "answers": {
+    "t": 4.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "fall_time",
+   "classLevel": 9,
+   "topic": "FREE_FALL",
+   "text": "A stone is dropped from a height of 19.6 m. How long does it take to reach the ground?",
+   "givens": {
+    "h": 19.6
+   },
+   "unknowns": [
+    "t"
+   ],
+   "answers": {
+    "t": 2.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "fall_speed",
+   "classLevel": 9,
+   "topic": "FREE_FALL",
+   "text": "A ball falls freely from a tower 80 m high. Find the speed with which it reaches the ground.",
+   "givens": {
+    "h": 80
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": 39.597979746
+   },
+   "extractable": true
+  },
+  {
+   "id": "fall_from_time",
+   "classLevel": 11,
+   "topic": "FREE_FALL",
+   "text": "A stone dropped from the top of a cliff takes 3 s to reach the ground. Find the height of the cliff.",
+   "givens": {
+    "t": 3
+   },
+   "unknowns": [
+    "h"
+   ],
+   "answers": {
+    "h": 44.1
+   },
+   "extractable": true
+  },
+  {
+   "id": "fall_down_throw",
+   "classLevel": 11,
+   "topic": "FREE_FALL",
+   "text": "A ball is thrown downward with 5 m/s from a bridge 30 m above the water. Find the time taken to reach the water.",
+   "givens": {
+    "u": 5,
+    "h": 30
+   },
+   "unknowns": [
+    "t"
+   ],
+   "answers": {
+    "t": 2.016207837
+   },
+   "extractable": false
+  },
+  {
+   "id": "proj_45",
+   "classLevel": 11,
+   "topic": "PROJECTILE",
+   "text": "A ball is thrown with a speed of 20 m/s at an angle of 45° above the horizontal. Find the time of flight, the range and the maximum height.",
+   "givens": {
+    "u": 20,
+    "theta": 45
+   },
+   "unknowns": [
+    "T",
+    "R",
+    "H"
+   ],
+   "answers": {
+    "T": 2.886150127,
+    "R": 40.816326531,
+    "H": 10.204081633
+   },
+   "extractable": true
+  },
+  {
+   "id": "proj_30",
+   "classLevel": 11,
+   "topic": "PROJECTILE",
+   "text": "A ball is thrown with a speed of 40 m/s at an angle of 30° above the horizontal. Find the time of flight, the range and the maximum height.",
+   "givens": {
+    "u": 40,
+    "theta": 30
+   },
+   "unknowns": [
+    "T",
+    "R",
+    "H"
+   ],
+   "answers": {
+    "T": 4.081632653,
+    "R": 141.391902659,
+    "H": 20.408163265
+   },
+   "extractable": true
+  },
+  {
+   "id": "proj_60",
+   "classLevel": 11,
+   "topic": "PROJECTILE",
+   "text": "A ball is thrown with a speed of 30 m/s at an angle of 60° above the horizontal. Find the time of flight, the range and the maximum height.",
+   "givens": {
+    "u": 30,
+    "theta": 60
+   },
+   "unknowns": [
+    "T",
+    "R",
+    "H"
+   ],
+   "answers": {
+    "T": 5.30219635,
+    "R": 79.532945246,
+    "H": 34.43877551
+   },
+   "extractable": true
+  },
+  {
+   "id": "proj_cliff",
+   "classLevel": 11,
+   "topic": "PROJECTILE",
+   "text": "A stone is thrown horizontally at 15 m/s from the top of a tower 45 m high. Find the time it takes to hit the ground and the horizontal distance it travels.",
+   "givens": {
+    "u": 15,
+    "theta": 0,
+    "h0": 45
+   },
+   "unknowns": [
+    "T",
+    "R"
+   ],
+   "answers": {
+    "T": 3.030457634,
+    "R": 45.456864505
+   },
+   "extractable": true
+  },
+  {
+   "id": "proj_range_only",
+   "classLevel": 11,
+   "topic": "PROJECTILE",
+   "text": "A football is kicked with a velocity of 25 m/s at an angle of 40° to the ground. Find the range of the football.",
+   "givens": {
+    "u": 25,
+    "theta": 40
+   },
+   "unknowns": [
+    "R"
+   ],
+   "answers": {
+    "R": 62.806616901
+   },
+   "extractable": true
+  },
+  {
+   "id": "shm_period",
+   "classLevel": 11,
+   "topic": "SHM_PENDULUM",
+   "text": "Find the time period of a simple pendulum of length 1 m. Take g = 9.8 m/s².",
+   "givens": {
+    "L": 1,
+    "g": 9.8
+   },
+   "unknowns": [
+    "T"
+   ],
+   "answers": {
+    "T": 2.007089923
+   },
+   "extractable": true
+  },
+  {
+   "id": "shm_length",
+   "classLevel": 11,
+   "topic": "SHM_PENDULUM",
+   "text": "The time period of a simple pendulum is 2 s. Find its length. Take g = 9.8 m/s².",
+   "givens": {
+    "T": 2,
+    "g": 9.8
+   },
+   "unknowns": [
+    "L"
+   ],
+   "answers": {
+    "L": 0.9929476
+   },
+   "extractable": true
+  },
+  {
+   "id": "shm_g",
+   "classLevel": 11,
+   "topic": "SHM_PENDULUM",
+   "text": "A simple pendulum of length 0.5 m has a time period of 1.42 s. Find the acceleration due to gravity.",
+   "givens": {
+    "L": 0.5,
+    "T": 1.42
+   },
+   "unknowns": [
+    "g"
+   ],
+   "answers": {
+    "g": 9.78933188
+   },
+   "extractable": true
+  },
+  {
+   "id": "shm_freq",
+   "classLevel": 11,
+   "topic": "SHM_PENDULUM",
+   "text": "A pendulum of length 25 cm swings back and forth. Find its frequency.",
+   "givens": {
+    "L": 0.25,
+    "g": 9.8
+   },
+   "unknowns": [
+    "f"
+   ],
+   "answers": {
+    "f": 0.996467561
+   },
+   "extractable": false
+  },
+  {
+   "id": "we_ke",
+   "classLevel": 9,
+   "topic": "WORK_ENERGY",
+   "text": "Find the kinetic energy of a 2 kg ball moving at 10 m/s.",
+   "givens": {
+    "m": 2,
+    "v": 10
+   },
+   "unknowns": [
+    "KE"
+   ],
+   "answers": {
+    "KE": 100.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "we_pe",
+   "classLevel": 9,
+   "topic": "WORK_ENERGY",
+   "text": "Calculate the potential energy of a 5 kg object at a height of 10 m. Take g = 9.8 m/s².",
+   "givens": {
+    "m": 5,
+    "h": 10,
+    "g": 9.8
+   },
+   "unknowns": [
+    "PE"
+   ],
+   "answers": {
+    "PE": 490.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "we_work",
+   "classLevel": 9,
+   "topic": "WORK_ENERGY",
+   "text": "A force of 20 N moves a box through 5 m in the direction of the force. Find the work done.",
+   "givens": {
+    "F": 20,
+    "d": 5
+   },
+   "unknowns": [
+    "W"
+   ],
+   "answers": {
+    "W": 100.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "we_work_angle",
+   "classLevel": 11,
+   "topic": "WORK_ENERGY",
+   "text": "A boy pulls a cart with a force of 50 N at an angle of 60° to the horizontal for a distance of 10 m. Find the work done.",
+   "givens": {
+    "F": 50,
+    "d": 10,
+    "theta": 60
+   },
+   "unknowns": [
+    "W"
+   ],
+   "answers": {
+    "W": 250.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "we_power",
+   "classLevel": 9,
+   "topic": "WORK_ENERGY",
+   "text": "A force of 150 N moves an object through 20 m in 20 s. Find the work done and the power.",
+   "givens": {
+    "F": 150,
+    "d": 20,
+    "t": 20
+   },
+   "unknowns": [
+    "W",
+    "P"
+   ],
+   "answers": {
+    "W": 3000.0,
+    "P": 150.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "we_fall_speed",
+   "classLevel": 9,
+   "topic": "WORK_ENERGY",
+   "text": "A ball falls from a height of 20 m. Using the conservation of energy, find the speed just before it hits the ground. Take g = 9.8 m/s².",
+   "givens": {
+    "h": 20,
+    "g": 9.8
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": 19.798989873
+   },
+   "extractable": true
+  },
+  {
+   "id": "circ_accel",
+   "classLevel": 11,
+   "topic": "CIRCULAR_MOTION",
+   "text": "A car moves in a circle of radius 50 m with a speed of 10 m/s. Find its centripetal acceleration.",
+   "givens": {
+    "r": 50,
+    "v": 10
+   },
+   "unknowns": [
+    "ac"
+   ],
+   "answers": {
+    "ac": 2.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "circ_period",
+   "classLevel": 11,
+   "topic": "CIRCULAR_MOTION",
+   "text": "A stone tied to a string is whirled in a circle of radius 0.5 m with a time period of 2 s. Find its linear speed and angular speed.",
+   "givens": {
+    "r": 0.5,
+    "T": 2
+   },
+   "unknowns": [
+    "v",
+    "omega"
+   ],
+   "answers": {
+    "v": 1.570796327,
+    "omega": 3.141592654
+   },
+   "extractable": true
+  },
+  {
+   "id": "circ_rpm",
+   "classLevel": 11,
+   "topic": "CIRCULAR_MOTION",
+   "text": "A wheel of radius 0.2 m rotates at 300 rpm. Find the linear speed of a point on its rim.",
+   "givens": {
+    "r": 0.2,
+    "rpm": 300
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": 6.283185307
+   },
+   "extractable": true
+  },
+  {
+   "id": "circ_force",
+   "classLevel": 11,
+   "topic": "CIRCULAR_MOTION",
+   "text": "A 0.5 kg ball is whirled in a circle of radius 1 m at a speed of 4 m/s. Find the centripetal force.",
+   "givens": {
+    "m": 0.5,
+    "r": 1,
+    "v": 4
+   },
+   "unknowns": [
+    "Fc"
+   ],
+   "answers": {
+    "Fc": 8.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "opt_concave_v",
+   "classLevel": 10,
+   "topic": "OPTICS_MIRROR",
+   "text": "An object is placed 30 cm in front of a concave mirror of focal length 20 cm. Find the image distance.",
+   "givens": {
+    "u": -30,
+    "f": -20
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": -60.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "opt_concave_m",
+   "classLevel": 10,
+   "topic": "OPTICS_MIRROR",
+   "text": "An object 4 cm tall is placed 25 cm in front of a concave mirror of focal length 10 cm. Find the image distance and the magnification.",
+   "givens": {
+    "u": -25,
+    "f": -10,
+    "ho": 4
+   },
+   "unknowns": [
+    "v",
+    "m"
+   ],
+   "answers": {
+    "v": -16.666666667,
+    "m": -0.666666667
+   },
+   "extractable": true
+  },
+  {
+   "id": "opt_convex_mirror",
+   "classLevel": 10,
+   "topic": "OPTICS_MIRROR",
+   "text": "An object is placed 20 cm in front of a convex mirror of focal length 15 cm. Find the image distance.",
+   "givens": {
+    "u": -20,
+    "f": 15
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": 8.571428571
+   },
+   "extractable": true
+  },
+  {
+   "id": "opt_convex_lens",
+   "classLevel": 10,
+   "topic": "OPTICS_LENS",
+   "text": "An object is placed 30 cm in front of a convex lens of focal length 10 cm. Find the image distance and the magnification.",
+   "givens": {
+    "u": -30,
+    "f": 10
+   },
+   "unknowns": [
+    "v",
+    "m"
+   ],
+   "answers": {
+    "v": 15.0,
+    "m": -0.5
+   },
+   "extractable": true
+  },
+  {
+   "id": "opt_concave_lens",
+   "classLevel": 10,
+   "topic": "OPTICS_LENS",
+   "text": "An object is placed 40 cm in front of a concave lens of focal length 20 cm. Find the image distance.",
+   "givens": {
+    "u": -40,
+    "f": -20
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": -13.333333333
+   },
+   "extractable": true
+  },
+  {
+   "id": "opt_radius",
+   "classLevel": 10,
+   "topic": "OPTICS_MIRROR",
+   "text": "A concave mirror has a radius of curvature of 40 cm. An object is placed 60 cm in front of it. Find the image distance.",
+   "givens": {
+    "u": -60,
+    "R": -40
+   },
+   "unknowns": [
+    "v"
+   ],
+   "answers": {
+    "v": -30.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "vec_right",
+   "classLevel": 11,
+   "topic": "VECTORS",
+   "text": "Two forces of 3 N and 4 N act at right angles to each other. Find the magnitude of the resultant force.",
+   "givens": {
+    "A": 3,
+    "B": 4,
+    "angle": 90
+   },
+   "unknowns": [
+    "R"
+   ],
+   "answers": {
+    "R": 5.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "vec_60",
+   "classLevel": 11,
+   "topic": "VECTORS",
+   "text": "Two forces of 10 N and 10 N act at an angle of 60° to each other. Find the resultant force and its direction.",
+   "givens": {
+    "A": 10,
+    "B": 10,
+    "angle": 60
+   },
+   "unknowns": [
+    "R",
+    "alpha"
+   ],
+   "answers": {
+    "R": 17.320508076,
+    "alpha": 30.0
+   },
+   "extractable": true
+  },
+  {
+   "id": "vec_120",
+   "classLevel": 11,
+   "topic": "VECTORS",
+   "text": "Two forces of 5 N and 8 N act at an angle of 120° to each other. Find the resultant.",
+   "givens": {
+    "A": 5,
+    "B": 8,
+    "angle": 120
+   },
+   "unknowns": [
+    "R"
+   ],
+   "answers": {
+    "R": 7.0
+   },
+   "extractable": true
+  }
+ ]
+}

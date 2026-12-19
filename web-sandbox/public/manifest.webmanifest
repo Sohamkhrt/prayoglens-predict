@@ -1,0 +1,23 @@
+{
+  "name": "PrayogLens Predict",
+  "short_name": "PrayogLens",
+  "description": "A zero-login physics lab: predict a bounce or a pendulum swing, watch real recorded data, and see the gap explained. Works offline.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fffaf0",
+  "theme_color": "#ffd23f",
+  "categories": ["education", "science"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Solve a question", "url": "./#/question" },
+    { "name": "Benchmarks", "url": "./#/benchmarks" }
+  ]
+}

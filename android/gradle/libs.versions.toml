@@ -24,6 +24,8 @@ roborazzi = "1.44.0"
 litertlm = "0.19.1"
 # CameraX exposes ListenableFuture; it no longer arrives transitively since LiteRT 2.x joined the graph
 guava = "33.8.0-android"
+# Scan a question: ML Kit on-device text recognition with the Latin model bundled in the APK (no download, no network)
+mlkitTextRecognition = "16.0.1"
 androidxTestJunit = "1.2.1"
 junit4 = "4.13.2"
 
@@ -51,6 +53,7 @@ litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "
 litert-gpu = { group = "com.google.ai.edge.litert", name = "litert-gpu", version.ref = "litert" }
 qnn-litert-delegate = { group = "com.qualcomm.qti", name = "qnn-litert-delegate", version.ref = "qnnDelegate" }
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }

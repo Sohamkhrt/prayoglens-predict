@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "description": "Hand-written textbook questions for the Scan-a-question parser and solver. Shared by the Kotlin tests (:core-physics) and the web sandbox tests, so both readers must agree. Values are SI; answers are exact closed-form results (relative tolerance 0.5%).",
+  "questions": [
+    {
+      "id": "bounce_height_third",
+      "text": "A ball is dropped from a height of 2 m. If the coefficient of restitution is 0.8, find the height to which it rises after the third bounce.",
+      "experiment": "BALL_BOUNCE", "status": "READY",
+      "knowns": { "DROP_HEIGHT": 2.0, "RESTITUTION": 0.8, "BOUNCE_COUNT": 3 },
+      "goals": ["HEIGHT_AFTER_BOUNCES"],
+      "answers": { "heightAfterN": 0.524288 }
+    },
+    {
+      "id": "bounce_restitution_two_heights",
+      "text": "A ball dropped from a height of 10 m rebounds to a height of 6.4 m. Find the coefficient of restitution between the ball and the floor.",
+      "experiment": "BALL_BOUNCE", "status": "READY",
+      "knowns": { "DROP_HEIGHT": 10.0, "REBOUND_HEIGHT": 6.4 },
+      "goals": ["RESTITUTION"],
+      "answers": { "restitutionE": 0.8 }
+    },
+    {
+      "id": "bounce_energy_total_distance",
+      "text": "A ball falls from 5 m and loses 36% of its energy at each bounce. Find the total distance travelled by the ball before it comes to rest. (Take g = 10 m/s2)",
+      "experiment": "BALL_BOUNCE", "status": "READY",
+      "knowns": { "DROP_HEIGHT": 5.0, "RESTITUTION": 0.8, "GRAVITY": 10.0 },
+      "goals": ["TOTAL_DISTANCE"],
+      "answers": { "totalDistance": 22.777778 }
+    },
+    {
+      "id": "bounce_fraction_speed",
+      "text": "A rubber ball is released from a height of 1.8 m and rebounds to three-fourths of its height. Calculate the speed with which it strikes the ground and the energy lost in the impact. g = 9.8 m/s^2",
+      "experiment": "BALL_BOUNCE", "status": "READY",
+      "knowns": { "DROP_HEIGHT": 1.8, "RESTITUTION": 0.866025, "GRAVITY": 9.8 },
+      "goals": ["IMPACT_SPEED", "ENERGY_LOSS"],
+      "answers": { "impactSpeed": 5.939697, "energyLossPct": 25.0 }
+    },
+    {
+      "id": "bounce_ocr_noise",
+      "text": "Q3. A ba1l is dropped from a height of 2.O m. lf e = O.6, find the height after the 2nd bounce.",
+      "experiment": "BALL_BOUNCE", "status": "READY",
+      "knowns": { "DROP_HEIGHT": 2.0, "RESTITUTION": 0.6, "BOUNCE_COUNT": 2 },
+      "goals": ["HEIGHT_AFTER_BOUNCES"],
+      "answers": { "heightAfterN": 0.2592 }
+    },
+    {
+      "id": "bounce_how_many",
+      "text": "A ball is dropped from 3.2 m on a floor with coefficient of restitution 0.5. After how many bounces will it rise to less than 1 cm?",
+      "experiment": "BALL_BOUNCE", "status": "READY",
+      "knowns": { "DROP_HEIGHT": 3.2, "RESTITUTION": 0.5, "TARGET_HEIGHT": 0.01 },
+      "goals": ["BOUNCES_TO_HEIGHT"],
+      "answers": { "bouncesToHeight": 5 }
+    },
+    {
+      "id": "bounce_missing_e",
+      "text": "A ball is dropped from a height of 4 m onto a hard floor. Find the height reached after the second bounce.",
+      "experiment": "BALL_BOUNCE", "status": "NEEDS_VALUES",
+      "knowns": { "DROP_HEIGHT": 4.0, "BOUNCE_COUNT": 2 },
+      "goals": ["HEIGHT_AFTER_BOUNCES"],
+      "answers": {}
+    },
+    {
+      "id": "pendulum_period",
+      "text": "A simple pendulum of length 1 m oscillates with small amplitude. Find its time period. (g = 9.8 m/s^2)",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "LENGTH": 1.0, "GRAVITY": 9.8 },
+      "goals": ["PERIOD"],
+      "answers": { "periodIdealSec": 2.007090 }
+    },
+    {
+      "id": "pendulum_length_from_count",
+      "text": "A pendulum makes 20 oscillations in 40 s. Calculate its length. Take g = 9.8 m s^-2.",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "PERIOD": 2.0, "GRAVITY": 9.8 },
+      "goals": ["LENGTH"],
+      "answers": { "length": 0.992947 }
+    },
+    {
+      "id": "pendulum_gravity",
+      "text": "The period of a simple pendulum of length 2.5 m is found to be 3.17 s. Find the acceleration due to gravity.",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "LENGTH": 2.5, "PERIOD": 3.17 },
+      "goals": ["GRAVITY"],
+      "answers": { "gravity": 9.821577 }
+    },
+    {
+      "id": "pendulum_speed_bottom",
+      "text": "A pendulum bob of mass 200 g hangs from a string 50 cm long. It is pulled aside to 60° and released. Find the speed of the bob at the lowest point.",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "MASS": 0.2, "LENGTH": 0.5, "ANGLE_DEG": 60.0 },
+      "goals": ["MAX_SPEED"],
+      "answers": { "maxSpeed": 2.213594 }
+    },
+    {
+      "id": "pendulum_large_angle",
+      "text": "A pendulum of length 0.75 m is released from rest at 28°. What is its period?",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "LENGTH": 0.75, "ANGLE_DEG": 28.0 },
+      "goals": ["PERIOD"],
+      "answers": { "periodIdealSec": 1.738191, "periodLargeAngleSec": 1.764496 }
+    },
+    {
+      "id": "pendulum_damping",
+      "text": "The amplitude of a pendulum of length 1.2 m decreases from 10° to 5° in 20 s. Find the damping constant.",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "LENGTH": 1.2, "ANGLE_DEG": 10.0, "FINAL_ANGLE_DEG": 5.0, "ELAPSED_TIME": 20.0 },
+      "goals": ["DAMPING_RATE"],
+      "answers": { "dampingGamma": 0.034657 }
+    },
+    {
+      "id": "pendulum_mass_doubled",
+      "text": "If the mass of the bob of a simple pendulum of length 1 m is doubled, what happens to its period?",
+      "experiment": "DAMPED_PENDULUM", "status": "READY",
+      "knowns": { "LENGTH": 1.0 },
+      "goals": ["MASS_EFFECT"],
+      "answers": { "periodIdealSec": 2.007090 }
+    },
+    {
+      "id": "unsupported_projectile",
+      "text": "A projectile is thrown at an angle of 30° with a speed of 20 m/s. Find its horizontal range.",
+      "experiment": null, "status": "UNSUPPORTED",
+      "knowns": {}, "goals": [], "answers": {}
+    },
+    {
+      "id": "unsupported_circuit",
+      "text": "Find the current through a 10 ohm resistor connected to a 5 V battery.",
+      "experiment": null, "status": "UNSUPPORTED",
+      "knowns": {}, "goals": [], "answers": {}
+    },
+    {
+      "id": "unreadable",
+      "text": "~~ 2 . ;",
+      "experiment": null, "status": "UNREADABLE",
+      "knowns": {}, "goals": [], "answers": {}
+    }
+  ]
+}

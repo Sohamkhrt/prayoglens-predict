@@ -583,3 +583,135 @@ Public deploy of `web-sandbox/dist`, a published release APK, and the phone-only
   attached (this session cannot create releases).
 - Files changed: `README.md` (Try it section with both links, what works / what doesn't yet), `docs/PROGRESS.md`.
 - No code changed, so no tests were re-run for this entry.
+
+## Round 2 feature — Scan a question ✅ (2026-12-19)
+
+A student photographs (or types) a textbook ball-bounce or pendulum problem and gets a labelled diagram, an animated
+simulation, the worked answer, and the "Intuition vs. Nature" explanation. Everything stays offline.
+
+### How it works
+1. **Read.** Android: system camera (`TakePicture` into `cache/scans/`) or the photo picker, then bundled ML Kit Latin
+   text recognition (`com.google.mlkit:text-recognition:16.0.1`, model inside the APK). The OCR reader is closed
+   before the coach runs, so vision and the SLM never hold memory together. ML Kit's transport library declares
+   `INTERNET`/`ACCESS_NETWORK_STATE`; both are removed with `tools:node="remove"` and a Robolectric test checks the
+   merged manifest. Web: a typed-question box (`#/question`).
+2. **Parse** (`QuestionParser`, deterministic): fixes common OCR slips (O→0, l→1, decimal commas), refuses topics
+   outside the two experiments (projectiles, circuits, …), picks bounce or pendulum by keywords, and extracts h₀, h₁, e,
+   n, L, θ₀, T, γ, t, m and g with the source text for each value. Confidence = OCR confidence × parse score; below 0.6
+   the student is asked to check the values first.
+3. **Solve** (`TextbookSolver`): matched problem types give the closed-form answer with worked steps; partial
+   questions fall back to the tutor path, which shows only what the given values imply and never invents an answer.
+4. **Cross-check.** Every bounce answer is replayed as a synthetic recording through `BouncePhysicsSolver`, and every
+   pendulum answer as an RK4 swing through `PendulumPhysicsSolver`. They must agree within 2%.
+5. **Coach.** The payload's facts come only from solver numbers. The grounded template is the default. The on-device
+   model is used only if the device allows it, and any number it says is checked by `NumericHallucinationGuardrail`
+   (±2%) before it is shown or spoken.
+6. **Honest fallbacks.** Unsupported topics, unreadable photos, missing values and low OCR confidence each get a plain
+   message. The student can edit every value, the experiment and the goals, or type the question instead.
+
+### Files
+- Shared corpus: `fixtures/textbook_questions.json` (17 questions; read by both the Kotlin and the TypeScript tests).
+- `:core-physics`: `com/prayoglens/textbook/` `TextbookModel.kt`, `QuestionParser.kt`, `TextbookKinematics.kt`,
+  `TextbookSolver.kt`. Tests: `TextbookCorpus.kt`, `QuestionParserTest.kt`, `TextbookSolverTest.kt`.
+- `:core-slm` test: `ScannedQuestionCoachTest.kt`.
+- `:app`: `scan/ScanController.kt`, `scan/MlKitQuestionReader.kt`, `ui/ScanScreens.kt`, `ui/ScanSimulation.kt`,
+  `session/SessionViewModel.kt`, `ui/SessionScreens.kt` (home-screen entry card), `AndroidManifest.xml`,
+  `res/xml/file_paths.xml`, `build.gradle.kts`, `gradle/libs.versions.toml`. Tests: `ScanControllerTest.kt`,
+  `ScanScreenTest.kt`, `ScanScreenshotTest.kt`, `ScanTestSupport.kt`.
+- Screenshots: `docs/screenshots/20_scan_start.png` … `24_scan_unsupported.png`, `web_question_bounce.png`,
+  `web_question_pendulum.png`.
+- Web sandbox: `src/textbook/textbook.ts` (TypeScript port), `src/ui/QuestionPanel.tsx`, `src/App.tsx` (new route and nav
+  link), `src/styles.css`, `tests/textbook.test.ts`, `e2e/sandbox.spec.ts`.
+
+### Test metrics
+- Gradle gate (`:core-physics:test :core-vision:test :core-slm:testDebugUnitTest testDebugUnitTest lintDebug
+  assembleDebug`): BUILD SUCCESSFUL, 363 test cases, 0 failures (`:core-physics` 106, `:core-audio-dsp` 38,
+  `:core-vision` 34 × 2, `:core-slm` 47, `:app` 104). Lint 0 errors (warnings unchanged from Part 8).
+- The debug APK is 140.5 MB, up from 97.3 MB. The bundled OCR model and its native libraries for four ABIs make up most
+  of the increase. An arm64-only release split would remove most of it.
+- Web sandbox:
+  - typecheck clean.
+  - Vitest: 6 files, 117 tests passed. 35 of them are the shared-corpus parity tests.
+  - Build: 401 KB JS (126 KB gzip).
+  - Playwright + axe: 9 passed. 0 axe violations and no horizontal overflow at 390 px and 1280 px.
+
+### Not verified
+- No real-phone OCR run yet. ML Kit has only been checked in the build: it is bundled and the manifest has no
+  INTERNET permission. The camera intent and recognition on real textbook photos still need a phone.
+- Recognition accuracy on handwriting, and on printed text that is curved or in low light, has not been measured.
+
+## Production-readiness pass ✅ (2026-12-19, stacked on PR #7)
+
+Goal: turn the web sandbox from separate pages into one product, and apply the equivalent audit to the Android app.
+
+### Web sandbox (v0.8.0)
+- **App shell**: sticky header with the brand, an active-route nav (bottom tab bar under 640 px), one `--page-max` and
+  `--content-max`, route transitions without reloads. Each route sets the title, scrolls to the top and moves focus.
+- **Routing**: `src/lib/router.ts` with a real "Page not found" view; `public/404.html` for unknown paths on the host.
+- **Design tokens**: `src/tokens.css` (colour, space, radius, type, elevation, motion, z-index); `styles.css` only composes them.
+- **Persistence**: `src/lib/storage.ts` (versioned, validated, never throws). Lab choices and the finished run, the sound
+  setting, and the question text and edits survive refresh and tab switches. "Start over" clears it.
+- **First run and feedback**: Explain card empty state with a CTA, skeleton while a run plays, toasts, error boundary,
+  inline number validation, Clear button, shortcuts dialog (`?`, `R`, `1 2 3`, `Esc`).
+- **Install**: web manifest, icons (any and maskable), apple-touch icon, theme colour, build-time service worker that
+  precaches every built file. Still no runtime network calls.
+- **Cleanup**: removed the unused `playwright-core` devDependency, template boilerplate in `index.html`, README updated.
+
+### Android
+- `UserPrefs` (`session/UserPrefs.kt`) saves the coach language, demo-vs-live mode and experiment in app-private
+  SharedPreferences and restores them on start. No new permission or dependency. `UserPrefsTest` covers fresh install,
+  round trip and corrupt values.
+- Audit found no TODO/FIXME, no empty click handlers and no placeholder data in `app/src/main`.
+
+### Files
+`web-sandbox/`: `index.html`, `vite.config.ts`, `sw.template.js`, `public/*`, `src/tokens.css`, `src/styles.css`,
+`src/App.tsx`, `src/main.tsx`, `src/sw-register.ts`, `src/lib/{router,storage}.ts`, `src/lab/{session,useLab}.ts`,
+`src/ui/{Dialog,Toast,ErrorBoundary,NotFound}.tsx`, panels, `e2e/sandbox.spec.ts`, `README.md`.
+`android/app`: `session/UserPrefs.kt`, `session/SessionViewModel.kt`, `UserPrefsTest.kt`.
+
+### Test metrics
+- Web: typecheck clean; Vitest 6 files, 117 passed; build 413 KB JS (130 KB gzip); Playwright + axe (AAA tags) 15 passed
+  (9 existing, 6 new: persistence, question persistence, 404, shortcuts dialog, installability, first run).
+- Android gate (`:core-physics:test testDebugUnitTest lintDebug assembleDebug`): BUILD SUCCESSFUL. Result files show 332
+  test cases, 0 failures, 0 errors (23 tasks came from the Gradle cache), lint 0 errors.
+
+### Not verified
+- Install prompt and offline launch on a real phone, and the service worker update path on a second deploy.
+- The Android preference restore on a real device (only the logic is unit-tested).
+- Hover and animation feel was checked in headless Chromium screenshots only.
+
+
+## Part 9 addendum: NCERT scan-a-question with VLM tiering and animated explanation (2026-12-19)
+
+Branch: PR 8 work. Goal: read a photographed NCERT Class 9-12 question offline, solve it with the deterministic solver,
+and play a synced animated explanation. INTERNET stays out of the manifest (checked in the merged debug manifest).
+
+### What changed
+- **Contracts and solver** (`:core-physics`, `com.prayoglens.ncert`): `QuestionSolveRequest`, `ExtractedProblemSpec`,
+  `VerifiedSolution`, `AnimationSceneSpec`; `VlmJsonParser`; `NcertSolver` (9 topics, every one self-checked);
+  `NcertScenes`; `NcertSolverBridge` (abstain < 0.5, 2% disagreement, solver wins); `NcertTextExtractor` (rule reader).
+- **Readers** (`:core-slm`): `VisionQuestionEngine`, `LiteRtVlmEngine`, `CompactLlmQuestionEngine`,
+  `RulesQuestionEngine`, `QuestionReaderChain` (falls through tiers, closes each engine), `ReaderTierPolicy` (RAM
+  tiers), `NcertExplainer` + `NcertSceneAudit` (guardrail on explanation, captions, labels). `NumericHallucinationGuardrail`
+  gained an overload that takes facts plus grounded text; `ModelLocator` ignores `vlm` files.
+- **App**: `scan/NcertPipeline`, `scan/ScanImageEncoder`, `ScanController` (new UNDERSTANDING stage, routing),
+  `ui/anim/{AnimationPlayerState,QuestionAnimationPlayer}`, `ui/NcertScanContent`, `handoff/PhaseHandoffCoordinator`
+  (`ScanPhaseGate`), `metrics/{ScanMetrics,HackMetrics,HackMetricsMonitor,AndroidDeviceProbe}`, `ui/HackTrackerHud`
+  (3 rows that appear only after a scan), `session/SessionViewModel`.
+- **Web** (`web-sandbox`): `src/ncert/{types,scene,solver,extract,bridge}.ts`, `src/ui/{NcertPanel,QuestionPanel}.tsx`,
+  `src/data/ncert_golden.json` (written by `NcertGoldenExportTest -PwriteGolden`), tests `ncert.test.ts`,
+  `ncertParity.test.ts`, e2e `NCERT question ...`.
+- **Fixtures**: `fixtures/generate_ncert_fixtures.py`, `fixtures/ncert_questions.json`.
+- **Docs**: README ("Scan a question", tier table, how to swap VLM weights), `docs/BENCHMARKS.md`.
+
+### Test metrics
+- `:core-physics:test` 238 tests, 0 failed (180 NCERT incl. the golden check). `:core-slm:testDebugUnitTest` 105, 0 failed.
+  `:app:testDebugUnitTest` 119 cases, 0 failed (the 3 Robolectric classes needed the Maven mirror for their runtime jar;
+  re-run and green). `lintDebug` and `assembleDebug` succeeded. Merged manifest has no INTERNET.
+- Web: typecheck clean; Vitest 8 files, 356 passed; build ok; Playwright + axe 17 passed (2 new).
+
+### Not verified
+- No VLM or OCR was run on a phone, and no model file exists in this environment: `LiteRtVlmEngine` and the real ML Kit
+  path are compiled and unit-tested with scripted readers only.
+- Animation frame pacing, RAM with a model loaded, and the airplane-mode profile need a real phone (steps in BENCHMARKS).
+- Nothing was installed on the user's phone.

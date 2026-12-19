@@ -18,6 +18,21 @@ data. No account, no network calls after the page loads, no tracking.
 Also: a **Benchmarks** tab (`#/benchmarks`) rendered at build time from `docs/BENCHMARKS.md`, and a downloadable
 **Lab Card**: one self-contained HTML file (about 12 KB, inline CSS and SVG, no scripts, no external requests).
 
+## App shell, state and install
+
+- **Routes** (hash based, so any static host works): `#/` Lab, `#/question`, `#/benchmarks`; anything else shows a real
+  "Page not found" view (`public/404.html` covers unknown paths on the host). Each route sets the document title, scrolls to
+  the top and moves focus to the page. On phones the section nav is a bottom tab bar.
+- **Persistence**: `src/lib/storage.ts` (versioned `localStorage`, validated on read, never throws). The Lab saves the
+  experiment, prediction, mass probe, dataset, sound setting and the finished run (the numbers are recomputed
+  deterministically, never stored); the question solver saves the text and your edits. "Start over" in the footer clears it.
+- **Feedback**: toasts, an error boundary with a reset option, a loading skeleton, inline number validation, and a
+  keyboard-shortcuts dialog (`?`; `R` runs, `1 2 3` switch pages, `Esc` closes dialogs).
+- **Design tokens**: `src/tokens.css` is the only place raw colours, spacing, radii, type sizes, shadows and motion live.
+- **Installable and offline**: `public/manifest.webmanifest`, icons in `public/icons/`, and a service worker generated at
+  build time (`sw.template.js`, written to `dist/sw.js` by `vite.config.ts`) that precaches every built file. No runtime
+  network calls.
+
 ## Data
 
 | Dataset | Source |

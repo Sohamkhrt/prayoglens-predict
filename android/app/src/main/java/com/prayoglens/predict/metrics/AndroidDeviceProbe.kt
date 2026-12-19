@@ -7,7 +7,9 @@ import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
 import android.provider.Settings
+import android.app.ActivityManager
 import com.prayoglens.predict.handoff.ProcessMemory
+import com.prayoglens.slm.DeviceMemory
 
 /** Real readings: the numbers on the HUD and in logcat come from these calls, nothing is estimated. */
 class AndroidDeviceProbe(private val context: Context) : DeviceProbe {
@@ -41,4 +43,11 @@ class AndroidDeviceProbe(private val context: Context) : DeviceProbe {
 
     override fun airplaneMode(): Boolean =
         Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
+
+    /** Total and currently available RAM from the system, used to pick a reader model that will not be killed. */
+    fun deviceMemory(): DeviceMemory {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        return DeviceMemory(totalMb = info.totalMem / (1024 * 1024), availableMb = info.availMem / (1024 * 1024), lowMemory = info.lowMemory)
+    }
 }
